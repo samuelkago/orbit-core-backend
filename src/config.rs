@@ -16,6 +16,8 @@ pub struct Config {
     pub refresh_token_ttl_secs: i64,
     pub google_client_id: Option<String>,
     pub paystack_secret_key: Option<String>,
+    pub paystack_callback_url: String,
+    pub web_app_url: String,
 
     pub cors_allowed_origins: Vec<String>,
 
@@ -49,6 +51,9 @@ impl Config {
             refresh_token_ttl_secs: parsed("REFRESH_TOKEN_TTL_SECS", 30 * 24 * 60 * 60)?,
             google_client_id: optional("GOOGLE_CLIENT_ID"),
             paystack_secret_key: optional("PAYSTACK_SECRET_KEY"),
+            paystack_callback_url: env::var("PAYSTACK_CALLBACK_URL")
+                .unwrap_or_else(|_| "http://localhost:8080/payments/paystack/callback".to_string()),
+            web_app_url: env::var("WEB_APP_URL").unwrap_or_else(|_| "http://localhost:3000".to_string()),
 
             cors_allowed_origins: env::var("CORS_ALLOWED_ORIGINS")
                 .unwrap_or_else(|_| "http://localhost:3000".to_string())

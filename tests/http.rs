@@ -8,13 +8,22 @@ use axum::{
 };
 use common::*;
 use learnquest::http::{router, AppState};
+use learnquest::payment::service::PaymentService;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn app(pool: PgPool) -> axum::Router {
     let cfg = test_config(5);
-    let state = AppState { schema: schema(&pool, &cfg), pool, jwt: jwt(), enable_playground: false };
+    let payments = PaymentService::new(pool.clone(), None, cfg.paystack_callback_url.clone());
+    let state = AppState {
+        schema: schema(&pool, &cfg),
+        pool,
+        jwt: jwt(),
+        payments,
+        enable_playground: false,
+        web_app_url: cfg.web_app_url.clone(),
+    };
     router(state, &cfg)
 }
 

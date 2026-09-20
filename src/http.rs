@@ -5,9 +5,10 @@ use std::time::Duration;
 use async_graphql::http::GraphiQLSource;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::{
-    extract::State,
+    body::Bytes,
+    extract::{Query, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
-    response::{Html, IntoResponse},
+    response::{Html, IntoResponse, Redirect},
     routing::{get, post},
     Json, Router,
 };
@@ -24,6 +25,7 @@ use crate::{
     auth::{AuthUser, JwtService, TokenKind},
     config::Config,
     graphql::AppSchema,
+    payment::service::PaymentService,
 };
 
 #[derive(Clone)]
@@ -31,7 +33,9 @@ pub struct AppState {
     pub schema: AppSchema,
     pub pool: PgPool,
     pub jwt: JwtService,
+    pub payments: PaymentService,
     pub enable_playground: bool,
+    pub web_app_url: String,
 }
 
 pub fn router(state: AppState, cfg: &Config) -> Router {
@@ -39,6 +43,8 @@ pub fn router(state: AppState, cfg: &Config) -> Router {
         .route("/graphql", post(graphql_handler).get(playground))
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/payments/paystack/callback", get(paystack_callback))
+        .route("/payments/paystack/webhook", post(paystack_webhook))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
@@ -46,6 +52,72 @@ pub fn router(state: AppState, cfg: &Config) -> Router {
         .layer(cors(cfg))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+}
+
+#[derive(serde::Deserialize)]
+struct PaystackCallbackQuery {
+    reference: Option<String>,
+    trxref: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct PaystackWebhookEvent {
+    event: String,
+    data: PaystackWebhookData,
+}
+
+#[derive(serde::Deserialize)]
+struct PaystackWebhookData {
+    reference: String,
+}
+
+async fn paystack_callback(State(state): State<AppState>, Query(query): Query<PaystackCallbackQuery>) -> Redirect {
+    let reference = query.reference.or(query.trxref);
+    let status = match reference {
+        Some(reference) => match state.payments.verify_reference(&reference).await {
+            Ok(confirmation) => confirmation.status,
+            Err(error) => {
+                tracing::warn!(%error, %reference, "Paystack callback verification failed");
+                "pending".to_string()
+            }
+        },
+        None => "invalid".to_string(),
+    };
+    Redirect::to(&format!("{}/payment/callback?status={status}", state.web_app_url.trim_end_matches('/')))
+}
+
+async fn paystack_webhook(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    let signature = headers.get("x-paystack-signature").and_then(|value| value.to_str().ok());
+    let signature_valid = signature.map(|value| state.payments.valid_webhook_signature(&body, value)).transpose();
+    match signature_valid {
+        Ok(Some(true)) => {}
+        Ok(_) => return StatusCode::UNAUTHORIZED,
+        Err(error) => {
+            tracing::error!(%error, "Paystack webhook signature validation failed");
+            return StatusCode::INTERNAL_SERVER_ERROR;
+        }
+    }
+    let event: PaystackWebhookEvent = match serde_json::from_slice(&body) {
+        Ok(event) => event,
+        Err(error) => {
+            tracing::warn!(%error, "invalid Paystack webhook payload");
+            return StatusCode::BAD_REQUEST;
+        }
+    };
+    if event.event != "charge.success" {
+        return StatusCode::OK;
+    }
+    match state.payments.verify_reference(&event.data.reference).await {
+        Ok(confirmation) if confirmation.status == "success" => StatusCode::OK,
+        Ok(confirmation) => {
+            tracing::warn!(status = %confirmation.status, reference = %confirmation.reference, "Paystack webhook transaction not successful");
+            StatusCode::OK
+        }
+        Err(error) => {
+            tracing::error!(%error, reference = %event.data.reference, "Paystack webhook verification failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
 }
 
 fn cors(cfg: &Config) -> CorsLayer {

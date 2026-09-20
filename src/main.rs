@@ -23,6 +23,7 @@ async fn main() -> Result<()> {
 
     let jwt = JwtService::new(&cfg.jwt_secret, cfg.access_token_ttl_secs, cfg.refresh_token_ttl_secs);
     let services = Services::new(pool.clone(), jwt.clone(), &cfg);
+    let payments = services.payments.clone();
 
     if let (Some(email), Some(password)) = (&cfg.bootstrap_admin_email, &cfg.bootstrap_admin_password) {
         services
@@ -34,7 +35,14 @@ async fn main() -> Result<()> {
     }
 
     let schema = build_schema(services, &cfg);
-    let state = AppState { schema, pool, jwt, enable_playground: cfg.enable_playground };
+    let state = AppState {
+        schema,
+        pool,
+        jwt,
+        payments,
+        enable_playground: cfg.enable_playground,
+        web_app_url: cfg.web_app_url.clone(),
+    };
     let app = router(state, &cfg);
 
     let listener = tokio::net::TcpListener::bind(cfg.bind_addr)

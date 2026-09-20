@@ -25,6 +25,8 @@ pub fn test_config(free_quizzes_per_day: i32) -> Config {
         refresh_token_ttl_secs: 3600,
         google_client_id: None,
         paystack_secret_key: None,
+        paystack_callback_url: "http://localhost:8080/payments/paystack/callback".into(),
+        web_app_url: "http://localhost:3000".into(),
         cors_allowed_origins: vec!["http://localhost:3000".into()],
         enable_playground: true,
         enable_introspection: true,

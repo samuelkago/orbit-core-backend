@@ -26,7 +26,7 @@ impl Services {
             questions: QuestionService::new(pool.clone()),
             quizzes: QuizService::new(pool.clone(), cfg.free_quizzes_per_day),
             dashboard: DashboardService::new(pool.clone(), cfg.free_quizzes_per_day),
-            payments: PaymentService::new(pool, cfg.paystack_secret_key.clone()),
+            payments: PaymentService::new(pool, cfg.paystack_secret_key.clone(), cfg.paystack_callback_url.clone()),
         }
     }
 }

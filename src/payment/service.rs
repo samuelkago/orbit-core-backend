@@ -1,5 +1,7 @@
 use chrono::{DateTime, Utc};
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
+use sha2::Sha512;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -30,6 +32,7 @@ pub struct PaymentConfirmation {
 pub struct PaymentService {
     pool: PgPool,
     secret_key: Option<String>,
+    callback_url: String,
     client: reqwest::Client,
 }
 
@@ -40,6 +43,7 @@ struct InitializeRequest<'a> {
     currency: &'static str,
     reference: &'a str,
     metadata: serde_json::Value,
+    callback_url: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -65,8 +69,8 @@ struct VerifyData {
 }
 
 impl PaymentService {
-    pub fn new(pool: PgPool, secret_key: Option<String>) -> Self {
-        Self { pool, secret_key, client: reqwest::Client::new() }
+    pub fn new(pool: PgPool, secret_key: Option<String>, callback_url: String) -> Self {
+        Self { pool, secret_key, callback_url, client: reqwest::Client::new() }
     }
 
     pub async fn initialize_premium(&self, user_id: Uuid) -> AppResult<PaymentCheckout> {
@@ -89,6 +93,7 @@ impl PaymentService {
             currency: PREMIUM_CURRENCY,
             reference: &reference,
             metadata: serde_json::json!({"user_id": user_id, "product": "orbit_premium"}),
+            callback_url: &self.callback_url,
         };
         let response = self
             .client
@@ -184,6 +189,27 @@ impl PaymentService {
             .await?;
         }
         Ok(PaymentConfirmation { reference: reference.into(), status, account_tier: "free".into() })
+    }
+
+    /// Verify a transaction located by its unguessable provider reference. Used by
+    /// Paystack's server callback and webhook; the provider API remains the source of truth.
+    pub async fn verify_reference(&self, reference: &str) -> AppResult<PaymentConfirmation> {
+        let user_id: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM payments WHERE reference = $1")
+            .bind(reference)
+            .fetch_optional(&self.pool)
+            .await?;
+        let user_id = user_id.ok_or(AppError::NotFound("payment"))?;
+        self.verify_premium(user_id, reference).await
+    }
+
+    /// Paystack signs the exact raw request body with HMAC-SHA512 using the secret key.
+    pub fn valid_webhook_signature(&self, body: &[u8], signature: &str) -> AppResult<bool> {
+        let secret = self.secret()?;
+        let Ok(signature) = hex::decode(signature) else { return Ok(false) };
+        let mut mac = Hmac::<Sha512>::new_from_slice(secret.as_bytes())
+            .map_err(|_| AppError::Internal("invalid Paystack secret".into()))?;
+        mac.update(body);
+        Ok(mac.verify_slice(&signature).is_ok())
     }
 
     fn secret(&self) -> AppResult<&str> {

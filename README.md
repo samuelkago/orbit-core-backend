@@ -55,11 +55,31 @@ Set a Paystack test secret key on the API (never expose it through `NEXT_PUBLIC_
 
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_your_key
+PAYSTACK_CALLBACK_URL=http://localhost:8080/payments/paystack/callback
+WEB_APP_URL=http://localhost:3000
 ```
 
 The API initializes and verifies all transactions. Orbit Premium currently costs
 KES 5 (`500` in currency subunits). A successful transaction is checked for the
 expected reference, amount and currency before the user is upgraded to `premium`.
+
+For production, replace the two localhost values with your public HTTPS domains. Configure
+this webhook URL in the Paystack dashboard:
+
+```text
+https://api.your-domain.com/payments/paystack/webhook
+```
+
+The transaction callback is supplied by the API when checkout is initialized:
+
+```text
+https://api.your-domain.com/payments/paystack/callback
+```
+
+Paystack returns the browser to the API callback, the API verifies the transaction directly,
+then redirects to `https://your-site.com/payment/callback`. Webhooks are authenticated with
+Paystack's `x-paystack-signature` HMAC-SHA512 signature and independently reverified against
+Paystack before access is granted. Both routes are idempotent.
 
 ## Tests
 
