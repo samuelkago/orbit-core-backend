@@ -44,7 +44,7 @@ impl Config {
         Ok(Self {
             database_url: required("DATABASE_URL")?,
             db_max_connections: parsed("DB_MAX_CONNECTIONS", 10)?,
-            bind_addr: parsed("BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 8080)))?,
+            bind_addr: parsed("BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 7777)))?,
 
             jwt_secret,
             access_token_ttl_secs: parsed("ACCESS_TOKEN_TTL_SECS", 15 * 60)?,
@@ -52,7 +52,7 @@ impl Config {
             google_client_id: optional("GOOGLE_CLIENT_ID"),
             paystack_secret_key: optional("PAYSTACK_SECRET_KEY"),
             paystack_callback_url: env::var("PAYSTACK_CALLBACK_URL")
-                .unwrap_or_else(|_| "http://localhost:8080/payments/paystack/callback".to_string()),
+                .unwrap_or_else(|_| "http://localhost:7777/payments/paystack/callback".to_string()),
             web_app_url: env::var("WEB_APP_URL").unwrap_or_else(|_| "http://localhost:3000".to_string()),
 
             cors_allowed_origins: env::var("CORS_ALLOWED_ORIGINS")

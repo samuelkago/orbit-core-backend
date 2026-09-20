@@ -8,8 +8,9 @@ One-page cheat sheet. Deeper material: [system-design.md](system-design.md) ·
 | Task | Command |
 |---|---|
 | Check local PostgreSQL | `make db-check` |
-| Run the API (applies migrations on boot) | `make run`  → http://localhost:8080/graphql |
-| Load all demo content and users through Rust | `make seed` or `cargo run --bin seed_demo_users` |
+| Run the API (applies migrations on boot) | `make run`  → http://localhost:7777/graphql |
+| Load all-grade starter content and demo users | `make seed` or `cargo run --bin seed_demo_users` |
+| Regenerate the deterministic CBC/CBE SQL seed | `make seed-generate` |
 | End-to-end check against a running server | `make smoke` |
 | All tests (needs PostgreSQL) | `make test` |
 | Format + lint (CI gate) | `make lint` |
@@ -30,7 +31,7 @@ One-page cheat sheet. Deeper material: [system-design.md](system-design.md) ·
 |---|---|---|
 | `DATABASE_URL` | **required** | `postgres://user:pass@host:5432/db` |
 | `JWT_SECRET` | **required** | ≥ 32 chars. `openssl rand -hex 32` |
-| `BIND_ADDR` | `0.0.0.0:8080` | |
+| `BIND_ADDR` | `0.0.0.0:7777` | |
 | `DB_MAX_CONNECTIONS` | `10` | |
 | `ACCESS_TOKEN_TTL_SECS` | `900` | 15 min |
 | `REFRESH_TOKEN_TTL_SECS` | `2592000` | 30 days |

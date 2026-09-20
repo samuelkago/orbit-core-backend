@@ -3,7 +3,7 @@
 DATABASE_URL ?= postgres://learnquest:learnquest@localhost:5432/learnquest
 export DATABASE_URL
 
-.PHONY: help db-check run build test lint fmt schema seed demo-users demo-seed smoke
+.PHONY: help db-check run build test lint fmt schema seed seed-generate demo-users demo-seed smoke
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ schema: ## Regenerate docs/schema.graphql from the code
 
 seed: ## Apply migrations and seed curriculum plus demo learners using Rust
 	cargo run --bin seed_demo_users
+
+seed-generate: ## Regenerate the deterministic all-grade CBC/CBE SQL seed
+	python3 scripts/gen_cbc_curriculum_seed.py > seeds/cbc_all_grades.sql
 
 demo-users: seed ## Alias for the complete Rust demo seed
 

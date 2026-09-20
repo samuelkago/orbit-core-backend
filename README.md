@@ -11,17 +11,27 @@ Requires Rust 1.85+, PostgreSQL 16, and the PostgreSQL CLI tools installed local
 ```bash
 cp .env.example .env        # set JWT_SECRET (openssl rand -hex 32) and check DATABASE_URL
 make db-check               # verify DATABASE_URL reaches local PostgreSQL
-make run                    # applies migrations on boot, serves http://localhost:8080/graphql
-make seed                   # migrations + curriculum + both demo learners, via Rust
+make run                    # applies migrations on boot, serves http://localhost:7777/graphql
+make seed                   # all grades/subjects/quizzes + Grade 4 extension + demo learners
 # `make demo-seed` and `make demo-users` are aliases for the same complete seed
 make smoke                  # end-to-end check (needs curl + jq)
 ```
 
-Open http://localhost:8080/graphql for GraphiQL. The first admin is created from
+With the production Docker Compose file, run the same seed against the configured
+database with:
+
+```bash
+docker compose --env-file .env.production -f compose.api.production.yaml run --rm api seed_demo_users
+```
+
+Open http://localhost:7777/graphql for GraphiQL. The first admin is created from
 `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` in `.env`.
 Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
 `make seed` (or `cargo run --bin seed_demo_users`) applies migrations and loads all
-demo data through SQLx, without requiring `psql` or Docker.
+demo data through SQLx, without requiring `psql` or Docker. The broad catalogue covers
+Grades 1–12 with one three-question foundations quiz for each of 144 grade-subject
+pairings. These starter questions require teacher/editor review against official KICD
+designs before classroom use. Regenerate the deterministic SQL with `make seed-generate`.
 
 Both demo learners use password `OrbitDemo123!`: `free.student@orbit.local`
 has the normal daily/free-content restrictions, while `premium.student@orbit.local`
@@ -55,7 +65,7 @@ Set a Paystack test secret key on the API (never expose it through `NEXT_PUBLIC_
 
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_your_key
-PAYSTACK_CALLBACK_URL=http://localhost:8080/payments/paystack/callback
+PAYSTACK_CALLBACK_URL=http://localhost:7777/payments/paystack/callback
 WEB_APP_URL=http://localhost:3000
 ```
 

@@ -10,14 +10,16 @@ COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src/bin \
  && echo 'fn main() {}' > src/main.rs \
  && echo 'fn main() {}' > src/bin/export_schema.rs \
+ && echo 'fn main() {}' > src/bin/seed_demo_users.rs \
  && touch src/lib.rs \
- && cargo build --release --bin learnquest-api \
+ && cargo build --release --bin learnquest-api --bin seed_demo_users \
  && rm -rf src target/release/.fingerprint/learnquest* target/release/deps/learnquest* target/release/deps/liblearnquest*
 
 # 2) Build the real application (migrations are embedded at compile time).
 COPY migrations ./migrations
+COPY seeds ./seeds
 COPY src ./src
-RUN cargo build --release --bin learnquest-api
+RUN cargo build --release --bin learnquest-api --bin seed_demo_users
 
 # ---- runtime ----------------------------------------------------------------
 FROM debian:bookworm-slim
@@ -26,9 +28,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --no-create-home app
 COPY --from=builder /app/target/release/learnquest-api /usr/local/bin/learnquest-api
+COPY --from=builder /app/target/release/seed_demo_users /usr/local/bin/seed_demo_users
 USER app
-ENV BIND_ADDR=0.0.0.0:8080 LOG_FORMAT=json
-EXPOSE 8080
+ENV BIND_ADDR=0.0.0.0:7777 LOG_FORMAT=json
+EXPOSE 7777
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
-  CMD curl -fsS http://localhost:8080/health || exit 1
+  CMD curl -fsS http://localhost:7777/health || exit 1
 CMD ["learnquest-api"]

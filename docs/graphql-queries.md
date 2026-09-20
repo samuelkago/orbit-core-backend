@@ -544,7 +544,7 @@ Schema-level problems (unknown field, query too deep/complex) come back **withou
 ## 7. curl examples
 
 ```bash
-API=http://localhost:8080/graphql
+API=http://localhost:7777/graphql
 
 # login and capture the access token
 TOKEN=$(curl -s $API -H 'Content-Type: application/json' -d '{

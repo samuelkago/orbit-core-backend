@@ -2,10 +2,10 @@
 # End-to-end smoke test against a RUNNING server that has the demo seed loaded.
 #   make run            (terminal 1)
 #   make seed && make smoke   (terminal 2)
-# Requires: curl, jq.  API=http://localhost:8080 ./scripts/smoke.sh
+# Requires: curl, jq.  API=http://localhost:7777 ./scripts/smoke.sh
 set -euo pipefail
 
-API="${API:-http://localhost:8080}"
+API="${API:-http://localhost:7777}"
 EMAIL="smoke+$(date +%s%N)@example.com"
 PASS="smoke-password-1"
 

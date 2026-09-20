@@ -8,6 +8,11 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect(&cfg.database_url, cfg.db_max_connections).await?;
     sqlx::migrate!().run(&pool).await?;
 
+    sqlx::raw_sql(include_str!("../../seeds/cbc_all_grades.sql"))
+        .execute(&pool)
+        .await
+        .context("seed all-grade CBC/CBE starter catalogue")?;
+
     // `raw_sql` intentionally supports the seed file's multiple statements and
     // transaction. Keeping the SQL as the single curriculum source avoids a
     // second implementation while removing the external `psql` dependency.
@@ -65,7 +70,9 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     }
 
-    println!("Demo curriculum ready: 3 topics, 10 concepts, 50 questions, 5 quizzes");
+    println!("CBC/CBE starter catalogue ready: 12 grades, 144 grade-subject quizzes, 432 questions");
+    println!("Grade 4 Mathematics extension ready: 3 topics, 10 concepts, 50 questions, 5 quizzes");
+    println!("Starter questions require teacher/editor review before classroom use.");
     println!("Demo learners ready (password: OrbitDemo123!):");
     println!("  free.student@orbit.local      [free]");
     println!("  premium.student@orbit.local   [premium]");
