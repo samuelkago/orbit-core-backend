@@ -1,0 +1,86 @@
+# LearnQuest API
+
+Gamified learning backend: **Rust + axum + async-graphql + SQLx + PostgreSQL**.
+Learners register, pick a grade and subject, take free quizzes, and earn XP, mastery and streaks.
+Admins author curriculum, questions and quizzes. No AI, payments, Redis, NATS or microservices in this MVP.
+
+## Quick start
+
+Requires Rust 1.85+, PostgreSQL 16, and the PostgreSQL CLI tools installed locally.
+
+```bash
+cp .env.example .env        # set JWT_SECRET (openssl rand -hex 32) and check DATABASE_URL
+make db-check               # verify DATABASE_URL reaches local PostgreSQL
+make run                    # applies migrations on boot, serves http://localhost:8080/graphql
+make seed                   # migrations + curriculum + both demo learners, via Rust
+# `make demo-seed` and `make demo-users` are aliases for the same complete seed
+make smoke                  # end-to-end check (needs curl + jq)
+```
+
+Open http://localhost:8080/graphql for GraphiQL. The first admin is created from
+`BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` in `.env`.
+Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
+`make seed` (or `cargo run --bin seed_demo_users`) applies migrations and loads all
+demo data through SQLx, without requiring `psql` or Docker.
+
+Both demo learners use password `OrbitDemo123!`: `free.student@orbit.local`
+has the normal daily/free-content restrictions, while `premium.student@orbit.local`
+can start every quiz without a daily cap. Account entitlement is enforced by the API.
+
+New learners complete `completeOnboarding` with one grade and one or more subjects.
+The API then scopes catalogue queries, dashboard recommendations, and direct quiz starts
+to that profile; client-provided filters cannot broaden a learner's curriculum access.
+
+## Google sign-in
+
+Create a Google OAuth client with application type **Web application**, then set the
+same client ID in both applications:
+
+```bash
+# learnquest-api/.env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+
+# ui-web/.env.local
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+```
+
+The browser receives a Google ID token and sends it to the `googleAuth` GraphQL
+mutation. The API verifies Google's signature, audience, issuer and expiry before
+issuing normal Orbit access and refresh tokens. New users then choose a username,
+grade and subjects during onboarding.
+
+## Paystack test payments
+
+Set a Paystack test secret key on the API (never expose it through `NEXT_PUBLIC_*`):
+
+```bash
+PAYSTACK_SECRET_KEY=sk_test_your_key
+```
+
+The API initializes and verifies all transactions. Orbit Premium currently costs
+KES 5 (`500` in currency subunits). A successful transaction is checked for the
+expected reference, amount and currency before the user is upgraded to `premium`.
+
+## Tests
+
+```bash
+make db-check && make test  # integration tests need PostgreSQL with CREATEDB
+make lint                   # cargo fmt --check + clippy -D warnings
+```
+
+## Documentation
+
+| File | Contents |
+|---|---|
+| [docs/ref.md](docs/ref.md) | one-page reference: commands, env vars, operations, business rules, source map |
+| [docs/system-design.md](docs/system-design.md) | architecture, request lifecycle, quiz flow, concurrency, security, evolution path |
+| [docs/graphql-queries.md](docs/graphql-queries.md) | copy-paste queries/mutations for every endpoint (validated against the schema in tests) |
+| [docs/database.md](docs/database.md) | ERD, constraints, indexes, migration workflow |
+| [docs/decisions.md](docs/decisions.md) | ADRs and deviations from the original spec |
+| [docs/schema.graphql](docs/schema.graphql) | generated SDL (`make schema`) |
+
+## Before production
+
+Set `ENABLE_PLAYGROUND=false` and `ENABLE_INTROSPECTION=false`, use a strong `JWT_SECRET`, remove
+`BOOTSTRAP_ADMIN_PASSWORD` after first boot, put the API behind TLS and a rate-limiting proxy
+(no built-in rate limiting yet), and restrict `CORS_ALLOWED_ORIGINS`.

@@ -1,0 +1,92 @@
+//! Application configuration, loaded once at startup from environment variables.
+//! Fail fast: invalid or missing required settings abort startup with a clear message.
+
+use std::{env, net::SocketAddr, str::FromStr};
+
+use anyhow::{bail, Context, Result};
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub database_url: String,
+    pub db_max_connections: u32,
+    pub bind_addr: SocketAddr,
+
+    pub jwt_secret: String,
+    pub access_token_ttl_secs: i64,
+    pub refresh_token_ttl_secs: i64,
+    pub google_client_id: Option<String>,
+    pub paystack_secret_key: Option<String>,
+
+    pub cors_allowed_origins: Vec<String>,
+
+    pub enable_playground: bool,
+    pub enable_introspection: bool,
+    pub graphql_depth_limit: usize,
+    pub graphql_complexity_limit: usize,
+
+    /// Free-tier limit: quizzes a learner may *start* per UTC day.
+    pub free_quizzes_per_day: i32,
+
+    /// Optional: create/promote this admin account at startup.
+    pub bootstrap_admin_email: Option<String>,
+    pub bootstrap_admin_password: Option<String>,
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self> {
+        let jwt_secret = required("JWT_SECRET")?;
+        if jwt_secret.len() < 32 {
+            bail!("JWT_SECRET must be at least 32 characters (try: openssl rand -hex 32)");
+        }
+
+        Ok(Self {
+            database_url: required("DATABASE_URL")?,
+            db_max_connections: parsed("DB_MAX_CONNECTIONS", 10)?,
+            bind_addr: parsed("BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 8080)))?,
+
+            jwt_secret,
+            access_token_ttl_secs: parsed("ACCESS_TOKEN_TTL_SECS", 15 * 60)?,
+            refresh_token_ttl_secs: parsed("REFRESH_TOKEN_TTL_SECS", 30 * 24 * 60 * 60)?,
+            google_client_id: optional("GOOGLE_CLIENT_ID"),
+            paystack_secret_key: optional("PAYSTACK_SECRET_KEY"),
+
+            cors_allowed_origins: env::var("CORS_ALLOWED_ORIGINS")
+                .unwrap_or_else(|_| "http://localhost:3000".to_string())
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+
+            enable_playground: parsed("ENABLE_PLAYGROUND", true)?,
+            enable_introspection: parsed("ENABLE_INTROSPECTION", true)?,
+            graphql_depth_limit: parsed("GRAPHQL_DEPTH_LIMIT", 10)?,
+            graphql_complexity_limit: parsed("GRAPHQL_COMPLEXITY_LIMIT", 300)?,
+
+            free_quizzes_per_day: parsed("FREE_QUIZZES_PER_DAY", 5)?,
+
+            bootstrap_admin_email: optional("BOOTSTRAP_ADMIN_EMAIL"),
+            bootstrap_admin_password: optional("BOOTSTRAP_ADMIN_PASSWORD"),
+        })
+    }
+}
+
+fn required(key: &str) -> Result<String> {
+    env::var(key).with_context(|| format!("missing required environment variable {key}"))
+}
+
+fn optional(key: &str) -> Option<String> {
+    env::var(key).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn parsed<T>(key: &str, default: T) -> Result<T>
+where
+    T: FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    match env::var(key) {
+        Ok(v) if !v.trim().is_empty() => {
+            v.trim().parse::<T>().with_context(|| format!("invalid value for {key}: {v:?}"))
+        }
+        _ => Ok(default),
+    }
+}

@@ -1,0 +1,199 @@
+//! Query resolvers, split by concern and merged into one root.
+
+use async_graphql::{Context, MergedObject, Object, ID};
+
+use super::{parse_id, services, types::*};
+use crate::{
+    auth::{require_admin, require_auth},
+    error::{ApiError, AppError},
+    question::model::QuestionFilter,
+    quiz::model::QuizFilter,
+    validation,
+};
+
+#[derive(MergedObject, Default)]
+pub struct QueryRoot(AccountQuery, CurriculumQuery, QuizQuery, LearningQuery, AdminQuery);
+
+#[derive(Default)]
+pub struct AccountQuery;
+
+#[Object]
+impl AccountQuery {
+    /// The signed-in user, or null when not authenticated.
+    async fn me(&self, ctx: &Context<'_>) -> Result<Option<User>, ApiError> {
+        let Some(auth) = ctx.data_opt::<crate::auth::AuthUser>() else {
+            return Ok(None);
+        };
+        let (user, roles) = services(ctx).users.get(auth.id).await?;
+        Ok(Some(User::new(user, roles)))
+    }
+
+    async fn my_learning_profile(&self, ctx: &Context<'_>) -> Result<Option<LearningProfile>, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).users.learning_profile(user.id).await?.map(Into::into))
+    }
+}
+
+#[derive(Default)]
+pub struct CurriculumQuery;
+
+#[Object]
+impl CurriculumQuery {
+    async fn grades(&self, ctx: &Context<'_>) -> Result<Vec<Grade>, ApiError> {
+        require_auth(ctx)?;
+        Ok(services(ctx).curriculum.grades().await?.into_iter().map(Into::into).collect())
+    }
+
+    /// Subjects offered in a grade.
+    async fn subjects(&self, ctx: &Context<'_>, grade_id: ID) -> Result<Vec<Subject>, ApiError> {
+        require_auth(ctx)?;
+        let grade_id = parse_id(&grade_id)?;
+        Ok(services(ctx).curriculum.subjects(grade_id).await?.into_iter().map(Into::into).collect())
+    }
+
+    async fn topics(&self, ctx: &Context<'_>, grade_id: ID, subject_id: ID) -> Result<Vec<Topic>, ApiError> {
+        require_auth(ctx)?;
+        let (g, s) = (parse_id(&grade_id)?, parse_id(&subject_id)?);
+        Ok(services(ctx).curriculum.topics(g, s).await?.into_iter().map(Into::into).collect())
+    }
+
+    async fn concepts(&self, ctx: &Context<'_>, topic_id: ID) -> Result<Vec<Concept>, ApiError> {
+        require_auth(ctx)?;
+        let t = parse_id(&topic_id)?;
+        Ok(services(ctx).curriculum.concepts(t).await?.into_iter().map(Into::into).collect())
+    }
+}
+
+#[derive(Default)]
+pub struct QuizQuery;
+
+#[Object]
+impl QuizQuery {
+    /// Published quizzes, optionally filtered. Paginated (default 50, max 100).
+    async fn quizzes(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        topic_id: Option<ID>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<Vec<Quiz>, ApiError> {
+        let user = require_auth(ctx)?;
+        let Some(profile) = services(ctx).users.learning_profile(user.id).await? else {
+            return Ok(Vec::new());
+        };
+        let requested_grade = grade_id.as_ref().map(parse_id).transpose()?;
+        if requested_grade.is_some_and(|id| id != profile.grade_id) {
+            return Ok(Vec::new());
+        }
+        let requested_subject = subject_id.as_ref().map(parse_id).transpose()?;
+        if requested_subject.is_some_and(|id| !profile.subject_ids.contains(&id)) {
+            return Ok(Vec::new());
+        }
+        let filter = QuizFilter {
+            grade_id: Some(profile.grade_id),
+            subject_id: requested_subject,
+            subject_ids: Some(profile.subject_ids),
+            topic_id: topic_id.as_ref().map(parse_id).transpose()?,
+            is_published: Some(true),
+        };
+        let (limit, offset) = validation::page(limit, offset, 50, 100);
+        Ok(services(ctx).quizzes.list_published(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    /// A published quiz by id, or null if it does not exist / is not published.
+    async fn quiz(&self, ctx: &Context<'_>, id: ID) -> Result<Option<Quiz>, ApiError> {
+        require_auth(ctx)?;
+        match services(ctx).quizzes.get_published(parse_id(&id)?).await {
+            Ok(q) => Ok(Some(q.into())),
+            Err(AppError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// One of the caller's own attempts (use it to resume a quiz).
+    async fn quiz_attempt(&self, ctx: &Context<'_>, id: ID) -> Result<QuizAttempt, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).quizzes.get_attempt(user.id, parse_id(&id)?).await?.into())
+    }
+
+    /// The stored result of a submitted attempt, including the per-question review.
+    async fn quiz_result(&self, ctx: &Context<'_>, attempt_id: ID) -> Result<QuizResult, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).quizzes.result(user.id, parse_id(&attempt_id)?).await?.into())
+    }
+
+    /// The caller's latest state for every quiz they have started.
+    async fn my_quiz_progress(&self, ctx: &Context<'_>) -> Result<Vec<QuizProgress>, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).quizzes.progress(user.id).await?.into_iter().map(Into::into).collect())
+    }
+}
+
+#[derive(Default)]
+pub struct LearningQuery;
+
+#[Object]
+impl LearningQuery {
+    async fn my_dashboard(&self, ctx: &Context<'_>) -> Result<Dashboard, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).dashboard.dashboard(user.id).await?.into())
+    }
+
+    async fn my_mastery(&self, ctx: &Context<'_>) -> Result<Vec<Mastery>, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).dashboard.mastery(user.id).await?.into_iter().map(Into::into).collect())
+    }
+}
+
+#[derive(Default)]
+pub struct AdminQuery;
+
+#[Object]
+impl AdminQuery {
+    /// [admin] Questions including the answer key. Paginated (default 50, max 200).
+    async fn admin_questions(
+        &self,
+        ctx: &Context<'_>,
+        concept_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<Vec<AdminQuestion>, ApiError> {
+        require_admin(ctx)?;
+        let filter = QuestionFilter { concept_id: concept_id.as_ref().map(parse_id).transpose()?, is_published };
+        let (limit, offset) = validation::page(limit, offset, 50, 200);
+        Ok(services(ctx).questions.list(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    /// [admin] One question including the answer key.
+    async fn admin_question(&self, ctx: &Context<'_>, id: ID) -> Result<AdminQuestion, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).questions.get(parse_id(&id)?).await?.into())
+    }
+
+    /// [admin] All quizzes, published or not.
+    #[allow(clippy::too_many_arguments)]
+    async fn admin_quizzes(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        topic_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<Vec<Quiz>, ApiError> {
+        require_admin(ctx)?;
+        let filter = QuizFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            subject_ids: None,
+            topic_id: topic_id.as_ref().map(parse_id).transpose()?,
+            is_published,
+        };
+        let (limit, offset) = validation::page(limit, offset, 50, 200);
+        Ok(services(ctx).quizzes.list_admin(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+}

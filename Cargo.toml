@@ -1,0 +1,57 @@
+[package]
+name = "learnquest-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "LearnQuest MVP: gamified learning GraphQL API (Rust + PostgreSQL)"
+license = "MIT"
+default-run = "learnquest-api"
+
+[lib]
+name = "learnquest"
+path = "src/lib.rs"
+
+[[bin]]
+name = "learnquest-api"
+path = "src/main.rs"
+
+[[bin]]
+name = "export-schema"
+path = "src/bin/export_schema.rs"
+
+[dependencies]
+# HTTP + GraphQL
+axum = "0.8"
+async-graphql = { version = "7", features = ["chrono", "tracing"] }
+async-graphql-axum = "7"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "timeout", "limit", "request-id", "util"] }
+
+# Database
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros",
+] }
+
+# Auth
+argon2 = "0.5"
+jsonwebtoken = "9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Utilities
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+dotenvy = "0.15"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
