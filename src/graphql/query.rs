@@ -32,6 +32,24 @@ impl AccountQuery {
         let user = require_auth(ctx)?;
         Ok(services(ctx).users.learning_profile(user.id).await?.map(Into::into))
     }
+
+    /// The caller's current monthly Premium entitlement.
+    async fn my_subscription(&self, ctx: &Context<'_>) -> Result<SubscriptionStatus, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).payments.subscription_status(user.id).await?.into())
+    }
+
+    /// Public XP leaderboard. Only usernames and XP are exposed.
+    async fn leaderboard(
+        &self,
+        ctx: &Context<'_>,
+        period: Option<LeaderboardPeriod>,
+        limit: Option<i32>,
+    ) -> Result<Vec<LeaderboardEntry>, ApiError> {
+        let limit = limit.unwrap_or(20).clamp(1, 100) as i64;
+        let period = period.unwrap_or(LeaderboardPeriod::Overall);
+        Ok(services(ctx).users.leaderboard(period.into(), limit).await?.into_iter().map(Into::into).collect())
+    }
 }
 
 #[derive(Default)]

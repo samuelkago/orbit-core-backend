@@ -28,11 +28,12 @@ async fn main() -> anyhow::Result<()> {
         ("premium.student@orbit.local", "Leo", "premium", 1240_i64, 12_i32),
     ] {
         let id: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO users (email, password_hash, first_name, display_name, account_tier, total_xp, current_level)
-             VALUES ($1, $2, $3, $3, $4, $5, $6)
+            "INSERT INTO users (email, password_hash, first_name, display_name, account_tier, premium_expires_at, total_xp, current_level)
+             VALUES ($1, $2, $3, $3, $4, CASE WHEN $4 = 'premium' THEN NOW() + INTERVAL '1 month' END, $5, $6)
              ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash,
                first_name = EXCLUDED.first_name, display_name = EXCLUDED.display_name,
-               account_tier = EXCLUDED.account_tier, total_xp = EXCLUDED.total_xp,
+               account_tier = EXCLUDED.account_tier, premium_expires_at = EXCLUDED.premium_expires_at,
+               total_xp = EXCLUDED.total_xp,
                current_level = EXCLUDED.current_level
              RETURNING id",
         )

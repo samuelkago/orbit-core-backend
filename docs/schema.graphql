@@ -173,6 +173,20 @@ type Grade {
 	createdAt: DateTime!
 }
 
+"""
+The intentionally minimal public identity shown on the leaderboard.
+"""
+type LeaderboardEntry {
+	username: String!
+	totalXp: Int!
+}
+
+enum LeaderboardPeriod {
+	TODAY
+	THIS_WEEK
+	OVERALL
+}
+
 type LearnerOption {
 	id: ID!
 	optionText: String!
@@ -262,11 +276,11 @@ type MutationRoot {
 	"""
 	completeOnboarding(input: CompleteOnboardingInput!): LearningProfile!
 	"""
-	Create a KES 5 Paystack checkout for Orbit Premium.
+	Create a KES 199 Paystack checkout for one month of Orbit Quiz Access.
 	"""
 	initializePremiumPayment: PaymentCheckout!
 	"""
-	Verify a Paystack transaction before unlocking premium access.
+	Verify a Paystack transaction before unlocking one month of premium access.
 	"""
 	verifyPremiumPayment(reference: String!): PaymentConfirmation!
 	"""
@@ -350,6 +364,7 @@ type PaymentConfirmation {
 	reference: String!
 	status: String!
 	accountTier: String!
+	expiresAt: DateTime
 }
 
 type QueryRoot {
@@ -358,6 +373,14 @@ type QueryRoot {
 	"""
 	me: User
 	myLearningProfile: LearningProfile
+	"""
+	The caller's current monthly Premium entitlement.
+	"""
+	mySubscription: SubscriptionStatus!
+	"""
+	Public XP leaderboard. Only usernames and XP are exposed.
+	"""
+	leaderboard(period: LeaderboardPeriod, limit: Int): [LeaderboardEntry!]!
 	grades: [Grade!]!
 	"""
 	Subjects offered in a grade.
@@ -535,6 +558,12 @@ type SubjectProgress {
 	conceptsPracticed: Int!
 }
 
+type SubscriptionStatus {
+	accountTier: String!
+	active: Boolean!
+	expiresAt: DateTime
+}
+
 type TodayStats {
 	questionsAnswered: Int!
 	correctAnswers: Int!
@@ -563,6 +592,7 @@ type User {
 	totalXp: Int!
 	currentLevel: Int!
 	accountTier: String!
+	premiumExpiresAt: DateTime
 	level: LevelProgress!
 	createdAt: DateTime!
 }

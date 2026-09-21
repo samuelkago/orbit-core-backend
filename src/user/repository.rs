@@ -1,11 +1,13 @@
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
-use super::model::{LearningProfile, NewUser, UserRecord};
+use super::model::{LeaderboardEntry, LeaderboardPeriod, LearningProfile, NewUser, UserRecord};
 use crate::{error::AppResult, gamification::level};
 
 const COLS: &str = "id, email, username, password_hash, first_name, last_name, display_name, status,
-                    email_verified_at, last_login_at, total_xp, current_level, account_tier, created_at, updated_at";
+                    email_verified_at, last_login_at, total_xp, current_level,
+                    CASE WHEN account_tier = 'premium' AND premium_expires_at > NOW() THEN 'premium' ELSE 'free' END AS account_tier,
+                    premium_expires_at, created_at, updated_at";
 
 pub async fn insert_user<'e>(ex: impl PgExecutor<'e>, u: &NewUser) -> AppResult<UserRecord> {
     Ok(sqlx::query_as::<_, UserRecord>(&format!(
@@ -155,6 +157,45 @@ pub async fn learning_profile<'e>(ex: impl PgExecutor<'e>, user_id: Uuid) -> App
     .await?;
     let Some((user_id, grade_id, onboarding_completed, subject_ids)) = row else { return Ok(None) };
     Ok(Some(LearningProfile { user_id, grade_id, subject_ids, onboarding_completed }))
+}
+
+pub async fn leaderboard<'e>(
+    ex: impl PgExecutor<'e>,
+    period: LeaderboardPeriod,
+    limit: i64,
+) -> AppResult<Vec<LeaderboardEntry>> {
+    let query = match period {
+        LeaderboardPeriod::Overall => {
+            "SELECT username, total_xp
+             FROM users
+             WHERE status = 'active' AND username IS NOT NULL
+             ORDER BY total_xp DESC, username ASC
+             LIMIT $1"
+        }
+        LeaderboardPeriod::Today => {
+            "SELECT u.username, SUM(x.amount)::bigint AS total_xp
+             FROM users u
+             JOIN xp_transactions x ON x.user_id = u.id
+             WHERE u.status = 'active'
+               AND u.username IS NOT NULL
+               AND x.created_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+             GROUP BY u.id, u.username
+             ORDER BY total_xp DESC, u.username ASC
+             LIMIT $1"
+        }
+        LeaderboardPeriod::ThisWeek => {
+            "SELECT u.username, SUM(x.amount)::bigint AS total_xp
+             FROM users u
+             JOIN xp_transactions x ON x.user_id = u.id
+             WHERE u.status = 'active'
+               AND u.username IS NOT NULL
+               AND x.created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+             GROUP BY u.id, u.username
+             ORDER BY total_xp DESC, u.username ASC
+             LIMIT $1"
+        }
+    };
+    Ok(sqlx::query_as::<_, LeaderboardEntry>(query).bind(limit).fetch_all(ex).await?)
 }
 
 pub async fn save_learning_profile(

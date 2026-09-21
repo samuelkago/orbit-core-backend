@@ -1,0 +1,36 @@
+schema_version: 1
+grade:
+  code: G7
+  name: Grade 7
+subject:
+  code: MATH
+  name: Mathematics
+source:
+  authority: Kenya Institute of Curriculum Development
+  document_title: Replace with the exact official curriculum-design title
+  document_url: https://kicd.ac.ke/cbc-materials/curriculum-designs/regular-curriculum-designs/
+  document_revision: Replace with the revision/date printed in the design
+  accessed_at: 2026-09-21
+  licence_or_use_note: Curriculum alignment reference only; author original questions
+review:
+  status: draft
+  extracted_by: ""
+  verified_by: ""
+  verified_at: null
+strands:
+  - key: numbers
+    name: Numbers
+    source_location: Replace with page or section
+    sub_strands:
+      - key: fractions
+        name: Fractions
+        source_location: Replace with page or section
+        learning_outcomes:
+          - key: compare-equivalent-fractions
+            wording: Replace with the exact verified learning-outcome wording
+            concepts:
+              - equivalent-fractions
+            competencies: []
+            values: []
+            pertinent_and_contemporary_issues: []
+

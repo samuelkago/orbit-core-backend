@@ -191,8 +191,8 @@ The design's seams for the things intentionally not built yet:
 | **SurrealDB/graph layer** | concept prerequisites/relationships as a read-side projection fed from `concepts` + `learner_mastery`; the learner/quiz domain doesn't change |
 | **Events (NATS)** | `finalize()` in `quiz/service.rs` is the single place where a "quiz submitted" fact is produced: publish it there (outbox table first if delivery must be guaranteed) |
 | **Redis** | cache `grades/subjects/topics` reads; add rate-limit and refresh-token deny-list |
-| **Payments / subscriptions** | `quizzes.is_free` and the guard in `QuizService::start` already exist; add entitlements and check them there |
-| **Leaderboards** | read-model over `xp_transactions` (weekly windows), no change to the write path |
+| **Automatic subscription rebilling** | the current Paystack flow sells renewable one-month entitlements; add a Paystack plan/authorization flow and handle recurring-charge webhooks for automatic renewals |
+| **Custom leaderboard windows** | extend the existing today/week/overall `leaderboard` periods with a dated read model over `xp_transactions`; no change to the write path |
 | **Adaptive learning** | replace the fixed EWMA in `learning::mastery` behind the same function signature; add spaced-repetition scheduling using `learner_mastery.last_attempted_at` |
 | **Per-user timezone for streaks** | add `users.timezone`; `streak::record_activity` already takes the date as a parameter |
 | **Extract a service** | `quiz` + `learning` + `gamification` are the natural first split; they talk through services, not shared SQL |
@@ -201,7 +201,7 @@ The design's seams for the things intentionally not built yet:
 
 * **Content is create/publish only.** There is no update, unpublish or delete for questions and quizzes yet (an admin edits by creating a new one). Add it before real content work: mind that editing a question used in submitted attempts should version it rather than mutate it.
 * **Days are UTC.** Learners far from UTC see the streak/daily-limit day roll over at an odd local hour (UTC+3 → 03:00). Fixed by the per-user timezone item above.
-* **Non-free quizzes are rejected** (`FORBIDDEN`) until payments exist.
+* **Premium is monthly but manually renewed.** Verified Paystack payments extend access by one month; automatic recurring card charges are not enabled yet.
 * **No option shuffling** and **no question pool sampling**; every attempt sees the same questions in the same order.
 * **Runtime-checked SQL** (`sqlx::query_as`, not the compile-time macros) so the project builds without a live database; correctness is covered by the integration tests instead (ADR-002).
 * Lists are paginated with `limit/offset`; switch to keyset pagination if a table grows into the millions.

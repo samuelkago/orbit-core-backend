@@ -5,7 +5,7 @@ use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 use super::{
-    model::{LearningProfile, NewUser, RegisterCmd, UserRecord},
+    model::{LeaderboardEntry, LeaderboardPeriod, LearningProfile, NewUser, RegisterCmd, UserRecord},
     repository,
 };
 use crate::{
@@ -183,6 +183,10 @@ impl UserService {
 
     pub async fn learning_profile(&self, user_id: Uuid) -> AppResult<Option<LearningProfile>> {
         repository::learning_profile(&self.pool, user_id).await
+    }
+
+    pub async fn leaderboard(&self, period: LeaderboardPeriod, limit: i64) -> AppResult<Vec<LeaderboardEntry>> {
+        repository::leaderboard(&self.pool, period, limit).await
     }
 
     pub async fn complete_onboarding(

@@ -44,6 +44,7 @@ PostgreSQL 16 · migrations in [`../migrations`](../migrations) (embedded in the
 | `0003_questions_quizzes` | `questions`, `question_options`, `quizzes`, `quiz_questions` | |
 | `0004_attempts` | `quiz_attempts`, `quiz_answers` | `result_summary` JSONB snapshot |
 | `0005_learning_gamification` | `learner_mastery`, `xp_transactions`, `learner_streaks`, `daily_usage` | |
+| `0011_monthly_subscriptions` | monthly expiry on `users`; entitlement window on `payments` | existing Premium users receive one month during migration |
 | `0006_reference_data` | (data only) | Grades 1-6, subjects Mathematics/English/Science, all linked |
 
 ## Integrity enforced by the database itself

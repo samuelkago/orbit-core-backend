@@ -53,13 +53,13 @@ impl AuthMutation {
         Ok(services(ctx).users.complete_onboarding(user.id, input.username, grade_id, subject_ids).await?.into())
     }
 
-    /// Create a KES 5 Paystack checkout for Orbit Premium.
+    /// Create a KES 199 Paystack checkout for one month of Orbit Quiz Access.
     async fn initialize_premium_payment(&self, ctx: &Context<'_>) -> Result<PaymentCheckout, ApiError> {
         let user = require_auth(ctx)?;
         Ok(services(ctx).payments.initialize_premium(user.id).await?.into())
     }
 
-    /// Verify a Paystack transaction before unlocking premium access.
+    /// Verify a Paystack transaction before unlocking one month of premium access.
     async fn verify_premium_payment(
         &self,
         ctx: &Context<'_>,

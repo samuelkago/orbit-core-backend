@@ -52,6 +52,8 @@ One-page cheat sheet. Deeper material: [system-design.md](system-design.md) ·
 | Operation | Auth | Returns |
 |---|---|---|
 | `me` | any (null if anonymous) | `User` |
+| `mySubscription` | learner | current tier, active state and monthly expiry |
+| `leaderboard(period?, limit?)` | public | username and XP only; `TODAY`, `THIS_WEEK`, or `OVERALL` |
 | `grades` · `subjects(gradeId)` · `topics(gradeId, subjectId)` · `concepts(topicId)` | learner | curriculum lists |
 | `quizzes(gradeId?, subjectId?, topicId?, limit?, offset?)` | learner | published `Quiz[]` |
 | `quiz(id)` | learner | `Quiz` with learner-safe `questions` (or `null`) |
@@ -67,6 +69,7 @@ One-page cheat sheet. Deeper material: [system-design.md](system-design.md) ·
 |---|---|---|
 | `register` · `login` · `refreshToken` | public | issue tokens |
 | `logout` | learner | no-op confirmation (tokens are stateless) |
+| `initializePremiumPayment` · `verifyPremiumPayment` | learner | buy or extend one month of Premium |
 | `startQuiz(quizId)` | learner | create or resume an attempt; consumes a daily slot when creating |
 | `answerQuestion(attemptId, questionId, optionId, timeSpentSeconds?)` | owner | record a **final** answer; returns immediate feedback |
 | `submitQuiz(attemptId)` | owner | score + XP + mastery + streak (idempotent) |

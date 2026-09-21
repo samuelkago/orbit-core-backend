@@ -12,6 +12,7 @@ Requires Rust 1.85+, PostgreSQL 16, and the PostgreSQL CLI tools installed local
 cp .env.example .env        # set JWT_SECRET (openssl rand -hex 32) and check DATABASE_URL
 make db-check               # verify DATABASE_URL reaches local PostgreSQL
 make run                    # applies migrations on boot, serves http://localhost:7777/graphql
+make migrate                # apply migrations only (no sqlx-cli required)
 make seed                   # all grades/subjects/quizzes + Grade 4 extension + demo learners
 # `make demo-seed` and `make demo-users` are aliases for the same complete seed
 make smoke                  # end-to-end check (needs curl + jq)
@@ -27,6 +28,8 @@ docker compose --env-file .env.production -f compose.api.production.yaml run --r
 Open http://localhost:7777/graphql for GraphiQL. The first admin is created from
 `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` in `.env`.
 Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
+Every normal API startup runs all pending embedded migrations before binding port 7777.
+To migrate without starting the server, run `make migrate` or `cargo run --bin migrate`.
 `make seed` (or `cargo run --bin seed_demo_users`) applies migrations and loads all
 demo data through SQLx, without requiring `psql` or Docker. The broad catalogue covers
 Grades 1–12 with one three-question foundations quiz for each of 144 grade-subject
@@ -69,21 +72,24 @@ PAYSTACK_CALLBACK_URL=http://localhost:7777/payments/paystack/callback
 WEB_APP_URL=http://localhost:3000
 ```
 
-The API initializes and verifies all transactions. Orbit Premium currently costs
-KES 5 (`500` in currency subunits). A successful transaction is checked for the
-expected reference, amount and currency before the user is upgraded to `premium`.
+The API initializes and verifies all transactions. Orbit Premium currently uses a
+KES 199 per month (`19900` in currency subunits). A successful transaction is
+checked for the expected reference, amount and currency, then adds one month to the
+learner's Premium entitlement. Renewing early extends the existing expiry date.
 
 For production, replace the two localhost values with your public HTTPS domains. Configure
 this webhook URL in the Paystack dashboard:
 
 ```text
-https://api.your-domain.com/payments/paystack/webhook
+https://avaberg.co.ke/payments/paystack/webhook
 ```
+
+https:avaberg.co.ke/payments/paystack/webhook
 
 The transaction callback is supplied by the API when checkout is initialized:
 
 ```text
-https://api.your-domain.com/payments/paystack/callback
+https://avaberg.co.ke/payments/paystack/callback
 ```
 
 Paystack returns the browser to the API callback, the API verifies the transaction directly,
@@ -106,6 +112,7 @@ make lint                   # cargo fmt --check + clippy -D warnings
 | [docs/system-design.md](docs/system-design.md) | architecture, request lifecycle, quiz flow, concurrency, security, evolution path |
 | [docs/graphql-queries.md](docs/graphql-queries.md) | copy-paste queries/mutations for every endpoint (validated against the schema in tests) |
 | [docs/database.md](docs/database.md) | ERD, constraints, indexes, migration workflow |
+| [docs/curriculum-content-pipeline.md](docs/curriculum-content-pipeline.md) | curriculum hierarchy, question standards, review and deterministic seed pipeline |
 | [docs/decisions.md](docs/decisions.md) | ADRs and deviations from the original spec |
 | [docs/schema.graphql](docs/schema.graphql) | generated SDL (`make schema`) |
 

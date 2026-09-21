@@ -19,6 +19,7 @@ pub struct UserRecord {
     pub total_xp: i64,
     pub current_level: i32,
     pub account_tier: String,
+    pub premium_expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -47,4 +48,19 @@ pub struct LearningProfile {
     pub grade_id: Uuid,
     pub subject_ids: Vec<Uuid>,
     pub onboarding_completed: bool,
+}
+
+/// Public leaderboard projection. Keep this deliberately small so account
+/// identity and profile details cannot be exposed by leaderboard queries.
+#[derive(Debug, Clone, FromRow)]
+pub struct LeaderboardEntry {
+    pub username: String,
+    pub total_xp: i64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum LeaderboardPeriod {
+    Today,
+    ThisWeek,
+    Overall,
 }

@@ -17,14 +17,20 @@ use crate::{
     error::ApiError,
     gamification::{level::LevelProgress, xp::XpBreakdown as DomainXp},
     learning::model::MasteryDetail,
-    payment::service::{PaymentCheckout as DomainPaymentCheckout, PaymentConfirmation as DomainPaymentConfirmation},
+    payment::service::{
+        PaymentCheckout as DomainPaymentCheckout, PaymentConfirmation as DomainPaymentConfirmation,
+        SubscriptionStatus as DomainSubscriptionStatus,
+    },
     question::model::{Difficulty, OptionRecord, QuestionRecord},
     quiz::model::{
         AnswerOutcome, AttemptRecord, MasteryChange as DomainMasteryChange, QuestionWithOptions, QuizOutcome,
         QuizProgressRecord, QuizQuestionRecord, QuizRecord, ReviewItem, STATUS_SUBMITTED,
     },
     user::{
-        model::{LearningProfile as DomainLearningProfile, UserRecord},
+        model::{
+            LeaderboardEntry as DomainLeaderboardEntry, LeaderboardPeriod as DomainLeaderboardPeriod,
+            LearningProfile as DomainLearningProfile, UserRecord,
+        },
         service::AuthResult,
     },
 };
@@ -53,11 +59,30 @@ pub struct PaymentConfirmation {
     pub reference: String,
     pub status: String,
     pub account_tier: String,
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl From<DomainPaymentConfirmation> for PaymentConfirmation {
     fn from(value: DomainPaymentConfirmation) -> Self {
-        Self { reference: value.reference, status: value.status, account_tier: value.account_tier }
+        Self {
+            reference: value.reference,
+            status: value.status,
+            account_tier: value.account_tier,
+            expires_at: value.expires_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct SubscriptionStatus {
+    pub account_tier: String,
+    pub active: bool,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+impl From<DomainSubscriptionStatus> for SubscriptionStatus {
+    fn from(value: DomainSubscriptionStatus) -> Self {
+        Self { account_tier: value.account_tier, active: value.active, expires_at: value.expires_at }
     }
 }
 
@@ -81,6 +106,7 @@ pub struct User {
     pub total_xp: i64,
     pub current_level: i32,
     pub account_tier: String,
+    pub premium_expires_at: Option<DateTime<Utc>>,
     pub level: LevelProgressView,
     pub created_at: DateTime<Utc>,
 }
@@ -99,6 +125,7 @@ impl User {
             total_xp: u.total_xp,
             current_level: u.current_level,
             account_tier: u.account_tier,
+            premium_expires_at: u.premium_expires_at,
             created_at: u.created_at,
         }
     }
@@ -119,6 +146,36 @@ pub struct LearningProfile {
     pub grade_id: ID,
     pub subject_ids: Vec<ID>,
     pub onboarding_completed: bool,
+}
+
+/// The intentionally minimal public identity shown on the leaderboard.
+#[derive(SimpleObject)]
+pub struct LeaderboardEntry {
+    pub username: String,
+    pub total_xp: i64,
+}
+
+#[derive(Enum, Copy, Clone, Eq, PartialEq)]
+pub enum LeaderboardPeriod {
+    Today,
+    ThisWeek,
+    Overall,
+}
+
+impl From<LeaderboardPeriod> for DomainLeaderboardPeriod {
+    fn from(value: LeaderboardPeriod) -> Self {
+        match value {
+            LeaderboardPeriod::Today => Self::Today,
+            LeaderboardPeriod::ThisWeek => Self::ThisWeek,
+            LeaderboardPeriod::Overall => Self::Overall,
+        }
+    }
+}
+
+impl From<DomainLeaderboardEntry> for LeaderboardEntry {
+    fn from(value: DomainLeaderboardEntry) -> Self {
+        Self { username: value.username, total_xp: value.total_xp }
+    }
 }
 
 impl From<DomainLearningProfile> for LearningProfile {

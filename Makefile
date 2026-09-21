@@ -3,13 +3,16 @@
 DATABASE_URL ?= postgres://learnquest:learnquest@localhost:5432/learnquest
 export DATABASE_URL
 
-.PHONY: help db-check run build test lint fmt schema seed seed-generate demo-users demo-seed smoke
+.PHONY: help db-check migrate run build test lint fmt schema seed seed-generate demo-users demo-seed smoke
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
 db-check: ## Verify the local PostgreSQL database is reachable
 	pg_isready -d "$(DATABASE_URL)"
+
+migrate: ## Apply embedded migrations without installing sqlx-cli
+	cargo run --bin migrate
 
 run: ## Run the API locally (reads .env; applies migrations on boot)
 	cargo run

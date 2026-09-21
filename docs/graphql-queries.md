@@ -85,6 +85,43 @@ query Me {
 }
 ```
 
+### Monthly subscription status
+
+```graphql
+query MySubscription {
+  mySubscription {
+    accountTier
+    active
+    expiresAt
+  }
+}
+```
+
+Each successful verified Premium payment extends `expiresAt` by one month. This
+is a renewable monthly entitlement; automatic card rebilling is not enabled.
+
+### Public XP leaderboard
+
+No authentication is required. The response deliberately contains only the
+learner's username and XP; email, names, grade and account details are never
+part of this type. Accounts without a username are omitted.
+
+```graphql
+query Leaderboard($period: LeaderboardPeriod, $limit: Int) {
+  leaderboard(period: $period, limit: $limit) {
+    username
+    totalXp
+  }
+}
+```
+
+```json
+{ "period": "THIS_WEEK", "limit": 20 }
+```
+
+Periods are `TODAY`, `THIS_WEEK` (Monday through the current time), and
+`OVERALL` (the default). Day and week boundaries use UTC.
+
 ### Logout
 
 Tokens are stateless, so this only confirms the session; the client must delete its stored tokens.
