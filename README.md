@@ -27,6 +27,26 @@ docker compose --env-file .env.production -f compose.api.production.yaml run --r
 
 Open http://localhost:7777/graphql for GraphiQL. The first admin is created from
 `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` in `.env`.
+
+### Private learning resources with RustFS
+
+Resource metadata and preview images are public catalogue data. Original documents belong in a private RustFS bucket and are referenced in the database only by an object key such as `resources/grade-4/fractions.pdf`. The object key is never returned by GraphQL.
+
+Configure the S3-compatible connection:
+
+```env
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_REGION=us-east-1
+S3_BUCKET=orbit-resources
+S3_ACCESS_KEY=replace-with-rustfs-access-key
+S3_SECRET_KEY=replace-with-rustfs-secret-key
+S3_FORCE_PATH_STYLE=true
+S3_DOWNLOAD_EXPIRY_SECS=300
+```
+
+Keep `orbit-resources` private. Preview images should be uploaded to a separate public bucket/CDN and their public URL supplied as `previewImageUrl`. After Paystack verifies a resource purchase, the API creates a permanent entitlement. `resourceDownload(id:)` checks that entitlement and returns an S3 Signature V4 URL that expires after `S3_DOWNLOAD_EXPIRY_SECS` (clamped to 60–3600 seconds).
+
+Prices use the currency's smallest unit: `20000` means KES 200. The resource payment flow is `initializeResourcePayment(resourceId:)`, Paystack checkout, `verifyResourcePayment(reference:)`, then `resourceDownload(id:)`.
 Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
 Every normal API startup runs all pending embedded migrations before binding port 7777.
 To migrate without starting the server, run `make migrate` or `cargo run --bin migrate`.

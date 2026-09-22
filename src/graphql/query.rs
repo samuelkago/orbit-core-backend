@@ -8,11 +8,12 @@ use crate::{
     error::{ApiError, AppError},
     question::model::QuestionFilter,
     quiz::model::QuizFilter,
+    resource::model::ResourceFilter,
     validation,
 };
 
 #[derive(MergedObject, Default)]
-pub struct QueryRoot(AccountQuery, CurriculumQuery, QuizQuery, LearningQuery, AdminQuery);
+pub struct QueryRoot(AccountQuery, CurriculumQuery, QuizQuery, ResourceQuery, LearningQuery, AdminQuery);
 
 #[derive(Default)]
 pub struct AccountQuery;
@@ -79,6 +80,42 @@ impl CurriculumQuery {
         require_auth(ctx)?;
         let t = parse_id(&topic_id)?;
         Ok(services(ctx).curriculum.concepts(t).await?.into_iter().map(Into::into).collect())
+    }
+}
+
+#[derive(Default)]
+pub struct ResourceQuery;
+
+#[Object]
+impl ResourceQuery {
+    /// Published resource metadata. The private document key is never part of this type.
+    async fn resources(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<Vec<LearningResource>, ApiError> {
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        let filter = ResourceFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            is_published: Some(true),
+        };
+        let (limit, offset) = validation::page(limit, offset, 50, 100);
+        Ok(services(ctx).resources.list(user_id, filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    async fn resource(&self, ctx: &Context<'_>, id: ID) -> Result<LearningResource, ApiError> {
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        Ok(services(ctx).resources.get_published(user_id, parse_id(&id)?).await?.into())
+    }
+
+    /// Returns a short-lived signed RustFS URL only when the caller owns this resource.
+    async fn resource_download(&self, ctx: &Context<'_>, id: ID) -> Result<ResourceDownload, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).resources.download(user.id, parse_id(&id)?).await?.into())
     }
 }
 
@@ -170,6 +207,120 @@ pub struct AdminQuery;
 
 #[Object]
 impl AdminQuery {
+    /// [admin] Learners with engagement and subscription summaries.
+    async fn admin_students(
+        &self,
+        ctx: &Context<'_>,
+        search: Option<String>,
+        status: Option<String>,
+        account_tier: Option<String>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<AdminStudentPage, ApiError> {
+        require_admin(ctx)?;
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let search = search.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let (items, total_count) =
+            services(ctx).admin.students(search, status.as_deref(), account_tier.as_deref(), limit, offset).await?;
+        Ok(AdminStudentPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
+    /// [admin] A complete learner overview excluding credentials and private provider payloads.
+    async fn admin_student(&self, ctx: &Context<'_>, id: ID) -> Result<AdminStudentDetail, ApiError> {
+        require_admin(ctx)?;
+        let (student, subjects, attempts, mastery, payments) = services(ctx).admin.student(parse_id(&id)?).await?;
+        Ok(AdminStudentDetail {
+            student: student.into(),
+            subjects: subjects.into_iter().map(Into::into).collect(),
+            attempts: attempts.into_iter().map(Into::into).collect(),
+            mastery: mastery.into_iter().map(Into::into).collect(),
+            payments: payments.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// [admin] Payment ledger without access codes or provider response payloads.
+    async fn admin_payments(
+        &self,
+        ctx: &Context<'_>,
+        search: Option<String>,
+        status: Option<String>,
+        product_type: Option<String>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<AdminPaymentPage, ApiError> {
+        require_admin(ctx)?;
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let search = search.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let (items, total_count) =
+            services(ctx).admin.payments(search, status.as_deref(), product_type.as_deref(), limit, offset).await?;
+        Ok(AdminPaymentPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
+    /// [admin] Platform KPIs and a 30-day operating trend.
+    async fn admin_dashboard(&self, ctx: &Context<'_>) -> Result<AdminDashboard, ApiError> {
+        require_admin(ctx)?;
+        let (metrics, daily) = services(ctx).admin.dashboard().await?;
+        Ok(AdminDashboard { metrics: metrics.into(), daily: daily.into_iter().map(Into::into).collect() })
+    }
+
+    /// [admin] Paginated resources with a total count for scalable admin tables.
+    async fn admin_resources_page(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<LearningResourcePage, ApiError> {
+        require_admin(ctx)?;
+        let filter = ResourceFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            is_published,
+        };
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = tokio::try_join!(
+            services(ctx).resources.list(None, filter.clone(), limit, offset),
+            services(ctx).resources.count(filter),
+        )?;
+        Ok(LearningResourcePage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
+    /// [admin] Published and draft resources. Private object keys remain hidden.
+    async fn admin_resources(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<Vec<LearningResource>, ApiError> {
+        require_admin(ctx)?;
+        let filter = ResourceFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            is_published,
+        };
+        let (limit, offset) = validation::page(limit, offset, 50, 200);
+        Ok(services(ctx).resources.list(None, filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
     /// [admin] Questions including the answer key. Paginated (default 50, max 200).
     async fn admin_questions(
         &self,
@@ -183,6 +334,30 @@ impl AdminQuery {
         let filter = QuestionFilter { concept_id: concept_id.as_ref().map(parse_id).transpose()?, is_published };
         let (limit, offset) = validation::page(limit, offset, 50, 200);
         Ok(services(ctx).questions.list(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    /// [admin] Paginated questions with a total count for scalable admin tables.
+    async fn admin_questions_page(
+        &self,
+        ctx: &Context<'_>,
+        concept_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<AdminQuestionPage, ApiError> {
+        require_admin(ctx)?;
+        let filter = QuestionFilter { concept_id: concept_id.as_ref().map(parse_id).transpose()?, is_published };
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = tokio::try_join!(
+            services(ctx).questions.list(filter.clone(), limit, offset),
+            services(ctx).questions.count(filter),
+        )?;
+        Ok(AdminQuestionPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
     }
 
     /// [admin] One question including the answer key.
@@ -213,5 +388,38 @@ impl AdminQuery {
         };
         let (limit, offset) = validation::page(limit, offset, 50, 200);
         Ok(services(ctx).quizzes.list_admin(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    /// [admin] Paginated quizzes with a total count for scalable admin tables.
+    #[allow(clippy::too_many_arguments)]
+    async fn admin_quizzes_page(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        topic_id: Option<ID>,
+        is_published: Option<bool>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<QuizPage, ApiError> {
+        require_admin(ctx)?;
+        let filter = QuizFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            subject_ids: None,
+            topic_id: topic_id.as_ref().map(parse_id).transpose()?,
+            is_published,
+        };
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = tokio::try_join!(
+            services(ctx).quizzes.list_admin(filter.clone(), limit, offset),
+            services(ctx).quizzes.count_admin(filter),
+        )?;
+        Ok(QuizPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
     }
 }

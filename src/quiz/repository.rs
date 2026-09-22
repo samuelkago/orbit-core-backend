@@ -50,6 +50,24 @@ pub async fn list_quizzes<'e>(
     .await?)
 }
 
+pub async fn count_quizzes<'e>(ex: impl PgExecutor<'e>, f: &QuizFilter) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM quizzes q
+         WHERE ($1::uuid IS NULL OR q.grade_id = $1)
+           AND ($2::uuid IS NULL OR q.subject_id = $2)
+           AND ($3::uuid IS NULL OR q.topic_id = $3)
+           AND ($4::bool IS NULL OR q.is_published = $4)
+           AND ($5::uuid[] IS NULL OR q.subject_id = ANY($5))",
+    )
+    .bind(f.grade_id)
+    .bind(f.subject_id)
+    .bind(f.topic_id)
+    .bind(f.is_published)
+    .bind(&f.subject_ids)
+    .fetch_one(ex)
+    .await?)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn insert_quiz<'e>(
     ex: impl PgExecutor<'e>,

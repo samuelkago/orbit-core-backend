@@ -1,0 +1,91 @@
+use sqlx::PgExecutor;
+use uuid::Uuid;
+
+use super::model::{CreateResourceCmd, LearningResource, ResourceFilter};
+use crate::error::AppResult;
+
+const COLUMNS: &str = "id, source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by, created_at, updated_at";
+
+pub async fn insert<'e>(
+    ex: impl PgExecutor<'e>,
+    admin_id: Uuid,
+    cmd: &CreateResourceCmd,
+) -> AppResult<LearningResource> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!(
+        "INSERT INTO learning_resources (source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {COLUMNS}"
+    )).bind(&cmd.source_title).bind(&cmd.description).bind(&cmd.preview_image_url).bind(cmd.price_amount)
+      .bind(&cmd.currency).bind(cmd.grade_id).bind(cmd.subject_id).bind(&cmd.document_object_key)
+      .bind(cmd.publish).bind(admin_id).fetch_one(ex).await?)
+}
+
+pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> AppResult<Option<LearningResource>> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!("SELECT {COLUMNS} FROM learning_resources WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(ex)
+        .await?)
+}
+
+pub async fn list<'e>(
+    ex: impl PgExecutor<'e>,
+    filter: ResourceFilter,
+    limit: i64,
+    offset: i64,
+) -> AppResult<Vec<LearningResource>> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!(
+        "SELECT {COLUMNS} FROM learning_resources
+         WHERE ($1::uuid IS NULL OR grade_id = $1) AND ($2::uuid IS NULL OR subject_id = $2)
+           AND ($3::boolean IS NULL OR is_published = $3)
+         ORDER BY created_at DESC LIMIT $4 OFFSET $5"
+    ))
+    .bind(filter.grade_id)
+    .bind(filter.subject_id)
+    .bind(filter.is_published)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(ex)
+    .await?)
+}
+
+pub async fn count<'e>(ex: impl PgExecutor<'e>, filter: ResourceFilter) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM learning_resources
+         WHERE ($1::uuid IS NULL OR grade_id = $1) AND ($2::uuid IS NULL OR subject_id = $2)
+           AND ($3::boolean IS NULL OR is_published = $3)",
+    )
+    .bind(filter.grade_id)
+    .bind(filter.subject_id)
+    .bind(filter.is_published)
+    .fetch_one(ex)
+    .await?)
+}
+
+pub async fn publish<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> AppResult<Option<LearningResource>> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!(
+        "UPDATE learning_resources SET is_published = TRUE WHERE id = $1 RETURNING {COLUMNS}"
+    ))
+    .bind(id)
+    .fetch_optional(ex)
+    .await?)
+}
+
+pub async fn has_access<'e>(ex: impl PgExecutor<'e>, user_id: Uuid, resource_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM resource_entitlements WHERE user_id = $1 AND resource_id = $2)",
+    )
+    .bind(user_id)
+    .bind(resource_id)
+    .fetch_one(ex)
+    .await?)
+}
+
+pub async fn grant_access<'e>(
+    ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    resource_id: Uuid,
+    payment_id: Option<Uuid>,
+) -> AppResult<()> {
+    sqlx::query("INSERT INTO resource_entitlements (user_id, resource_id, payment_id) VALUES ($1,$2,$3) ON CONFLICT (user_id, resource_id) DO NOTHING")
+        .bind(user_id).bind(resource_id).bind(payment_id).execute(ex).await?;
+    Ok(())
+}

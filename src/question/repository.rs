@@ -86,6 +86,18 @@ pub async fn list_questions<'e>(
     .await?)
 }
 
+pub async fn count_questions<'e>(ex: impl PgExecutor<'e>, filter: &QuestionFilter) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM questions
+         WHERE ($1::uuid IS NULL OR concept_id = $1)
+           AND ($2::bool IS NULL OR is_published = $2)",
+    )
+    .bind(filter.concept_id)
+    .bind(filter.is_published)
+    .fetch_one(ex)
+    .await?)
+}
+
 /// Batch-load options for many questions in one query (avoids N+1).
 pub async fn options_for_questions<'e>(ex: impl PgExecutor<'e>, ids: &[Uuid]) -> AppResult<Vec<OptionRecord>> {
     Ok(sqlx::query_as::<_, OptionRecord>(

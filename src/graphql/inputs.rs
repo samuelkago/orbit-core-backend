@@ -8,6 +8,7 @@ use crate::{
     error::AppResult,
     question::model::{CreateQuestionCmd, Difficulty, OptionCmd},
     quiz::model::CreateQuizCmd,
+    resource::model::CreateResourceCmd,
     user::model::RegisterCmd,
 };
 
@@ -18,6 +19,39 @@ pub struct RegisterInput {
     pub first_name: Option<String>,
     pub last_name: Option<String>,
     pub username: Option<String>,
+}
+
+#[derive(InputObject)]
+pub struct CreateLearningResourceInput {
+    pub source_title: String,
+    pub description: String,
+    pub preview_image_url: String,
+    /// Price in the currency's smallest unit (KES cents). Example: KES 200 = 20000.
+    pub price_amount: i64,
+    #[graphql(default_with = "\"KES\".to_string()")]
+    pub currency: String,
+    pub grade_id: ID,
+    pub subject_id: ID,
+    /// Private RustFS/S3 object key, for example resources/grade-4/fractions.pdf. Never a URL.
+    pub document_object_key: String,
+    #[graphql(default = false)]
+    pub publish: bool,
+}
+
+impl CreateLearningResourceInput {
+    pub fn into_cmd(self) -> AppResult<CreateResourceCmd> {
+        Ok(CreateResourceCmd {
+            source_title: self.source_title,
+            description: self.description,
+            preview_image_url: self.preview_image_url,
+            price_amount: self.price_amount,
+            currency: self.currency.to_uppercase(),
+            grade_id: parse_id(&self.grade_id)?,
+            subject_id: parse_id(&self.subject_id)?,
+            document_object_key: self.document_object_key,
+            publish: self.publish,
+        })
+    }
 }
 
 impl From<RegisterInput> for RegisterCmd {

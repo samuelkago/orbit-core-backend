@@ -7,6 +7,7 @@
 //!                                     └── pure logic: gamification::{xp,level}, learning::{mastery,streak}
 //! ```
 
+pub mod admin;
 pub mod auth;
 pub mod config;
 pub mod curriculum;
@@ -20,6 +21,8 @@ pub mod learning;
 pub mod payment;
 pub mod question;
 pub mod quiz;
+pub mod resource;
 pub mod services;
+pub mod storage;
 pub mod user;
 pub mod validation;

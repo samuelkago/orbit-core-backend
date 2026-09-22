@@ -36,6 +36,14 @@ pub struct SubscriptionStatus {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug)]
+pub struct ResourcePaymentConfirmation {
+    pub reference: String,
+    pub status: String,
+    pub resource_id: Uuid,
+    pub has_access: bool,
+}
+
 #[derive(Clone)]
 pub struct PaymentService {
     pool: PgPool,
@@ -126,6 +134,129 @@ impl PaymentService {
             reference,
             amount: PREMIUM_AMOUNT,
             currency: PREMIUM_CURRENCY.into(),
+        })
+    }
+
+    pub async fn initialize_resource(&self, user_id: Uuid, resource_id: Uuid) -> AppResult<PaymentCheckout> {
+        let secret = self.secret()?;
+        let user = user_repo::find_by_id(&self.pool, user_id).await?.ok_or(AppError::NotFound("user"))?;
+        let resource: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT price_amount, currency, source_title FROM learning_resources WHERE id = $1 AND is_published = TRUE",
+        )
+        .bind(resource_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((amount, currency, title)) = resource else {
+            return Err(AppError::NotFound("resource"));
+        };
+        if amount <= 0 {
+            return Err(AppError::Validation("free resources do not require payment".into()));
+        }
+        if currency != "KES" {
+            return Err(AppError::Validation("Paystack resource checkout currently supports KES only".into()));
+        }
+        let reference = format!("orbit-resource-{}-{}", user_id.simple(), Uuid::new_v4().simple());
+        sqlx::query("INSERT INTO payments (user_id, reference, amount, currency, product_type, resource_id) VALUES ($1,$2,$3,$4,'learning_resource',$5)")
+            .bind(user_id).bind(&reference).bind(amount).bind(&currency).bind(resource_id).execute(&self.pool).await?;
+        let body = InitializeRequest {
+            email: &user.email,
+            amount: amount.to_string(),
+            currency: "KES",
+            reference: &reference,
+            metadata: serde_json::json!({"user_id": user_id, "product": "learning_resource", "resource_id": resource_id, "title": title}),
+            callback_url: &self.callback_url,
+        };
+        let response = self
+            .client
+            .post("https://api.paystack.co/transaction/initialize")
+            .bearer_auth(secret)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("Paystack initialization failed: {e}")))?
+            .error_for_status()
+            .map_err(|e| AppError::Internal(format!("Paystack initialization failed: {e}")))?
+            .json::<PaystackResponse<InitializeData>>()
+            .await
+            .map_err(|e| AppError::Internal(format!("invalid Paystack response: {e}")))?;
+        if !response.status || response.data.reference != reference {
+            return Err(AppError::Internal(format!("Paystack rejected transaction: {}", response.message)));
+        }
+        sqlx::query("UPDATE payments SET access_code = $2, status = 'pending' WHERE reference = $1")
+            .bind(&reference)
+            .bind(&response.data.access_code)
+            .execute(&self.pool)
+            .await?;
+        Ok(PaymentCheckout { access_code: response.data.access_code, reference, amount, currency })
+    }
+
+    pub async fn verify_resource(&self, user_id: Uuid, reference: &str) -> AppResult<ResourcePaymentConfirmation> {
+        let secret = self.secret()?;
+        let payment: Option<(Uuid, Uuid, i64, String, String)> = sqlx::query_as(
+            "SELECT id, resource_id, amount, currency, status FROM payments WHERE user_id = $1 AND reference = $2 AND product_type = 'learning_resource'",
+        ).bind(user_id).bind(reference).fetch_optional(&self.pool).await?;
+        let Some((payment_id, resource_id, expected_amount, expected_currency, local_status)) = payment else {
+            return Err(AppError::NotFound("payment"));
+        };
+        if local_status == "success" {
+            crate::resource::repository::grant_access(&self.pool, user_id, resource_id, Some(payment_id)).await?;
+            return Ok(ResourcePaymentConfirmation {
+                reference: reference.into(),
+                status: "success".into(),
+                resource_id,
+                has_access: true,
+            });
+        }
+        let response = self
+            .client
+            .get(format!("https://api.paystack.co/transaction/verify/{reference}"))
+            .bearer_auth(secret)
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("Paystack verification failed: {e}")))?
+            .error_for_status()
+            .map_err(|e| AppError::Internal(format!("Paystack verification failed: {e}")))?
+            .json::<PaystackResponse<VerifyData>>()
+            .await
+            .map_err(|e| AppError::Internal(format!("invalid Paystack verification response: {e}")))?;
+        let data = response.data;
+        let valid = response.status
+            && data.status == "success"
+            && data.reference == reference
+            && data.amount == expected_amount
+            && data.currency == expected_currency;
+        if valid {
+            let mut tx = self.pool.begin().await?;
+            let current: String = sqlx::query_scalar("SELECT status FROM payments WHERE id = $1 FOR UPDATE")
+                .bind(payment_id)
+                .fetch_one(&mut *tx)
+                .await?;
+            if current != "success" {
+                sqlx::query("UPDATE payments SET status='success', paid_at=COALESCE($2::timestamptz,NOW()), provider_response=$3 WHERE id=$1")
+                    .bind(payment_id).bind(data.paid_at).bind(serde_json::to_value(&data).ok()).execute(&mut *tx).await?;
+                crate::resource::repository::grant_access(&mut *tx, user_id, resource_id, Some(payment_id)).await?;
+            }
+            tx.commit().await?;
+            return Ok(ResourcePaymentConfirmation {
+                reference: reference.into(),
+                status: "success".into(),
+                resource_id,
+                has_access: true,
+            });
+        }
+        if matches!(data.status.as_str(), "failed" | "abandoned") {
+            sqlx::query("UPDATE payments SET status=$2, provider_response=$3 WHERE id=$1")
+                .bind(payment_id)
+                .bind(&data.status)
+                .bind(serde_json::to_value(&data).ok())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(ResourcePaymentConfirmation {
+            reference: reference.into(),
+            status: data.status,
+            resource_id,
+            has_access: false,
         })
     }
 
@@ -251,12 +382,23 @@ impl PaymentService {
     /// Verify a transaction located by its unguessable provider reference. Used by
     /// Paystack's server callback and webhook; the provider API remains the source of truth.
     pub async fn verify_reference(&self, reference: &str) -> AppResult<PaymentConfirmation> {
-        let user_id: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM payments WHERE reference = $1")
-            .bind(reference)
-            .fetch_optional(&self.pool)
-            .await?;
-        let user_id = user_id.ok_or(AppError::NotFound("payment"))?;
-        self.verify_premium(user_id, reference).await
+        let payment: Option<(Uuid, String)> =
+            sqlx::query_as("SELECT user_id, product_type FROM payments WHERE reference = $1")
+                .bind(reference)
+                .fetch_optional(&self.pool)
+                .await?;
+        let (user_id, product_type) = payment.ok_or(AppError::NotFound("payment"))?;
+        if product_type == "learning_resource" {
+            let result = self.verify_resource(user_id, reference).await?;
+            Ok(PaymentConfirmation {
+                reference: result.reference,
+                status: result.status,
+                account_tier: "resource".into(),
+                expires_at: None,
+            })
+        } else {
+            self.verify_premium(user_id, reference).await
+        }
     }
 
     /// Paystack signs the exact raw request body with HMAC-SHA512 using the secret key.

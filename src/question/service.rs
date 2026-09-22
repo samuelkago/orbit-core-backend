@@ -89,6 +89,10 @@ impl QuestionService {
             })
             .collect())
     }
+
+    pub async fn count(&self, filter: QuestionFilter) -> AppResult<i64> {
+        repository::count_questions(&self.pool, &filter).await
+    }
 }
 
 /// 2-6 non-empty, distinct options with exactly one marked correct.

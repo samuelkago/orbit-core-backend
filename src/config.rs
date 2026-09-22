@@ -32,6 +32,14 @@ pub struct Config {
     /// Optional: create/promote this admin account at startup.
     pub bootstrap_admin_email: Option<String>,
     pub bootstrap_admin_password: Option<String>,
+
+    pub s3_endpoint: Option<String>,
+    pub s3_region: String,
+    pub s3_bucket: Option<String>,
+    pub s3_access_key: Option<String>,
+    pub s3_secret_key: Option<String>,
+    pub s3_force_path_style: bool,
+    pub s3_download_expiry_secs: i64,
 }
 
 impl Config {
@@ -71,6 +79,13 @@ impl Config {
 
             bootstrap_admin_email: optional("BOOTSTRAP_ADMIN_EMAIL"),
             bootstrap_admin_password: optional("BOOTSTRAP_ADMIN_PASSWORD"),
+            s3_endpoint: optional("S3_ENDPOINT"),
+            s3_region: env::var("S3_REGION").unwrap_or_else(|_| "us-east-1".to_string()),
+            s3_bucket: optional("S3_BUCKET"),
+            s3_access_key: optional("S3_ACCESS_KEY"),
+            s3_secret_key: optional("S3_SECRET_KEY"),
+            s3_force_path_style: parsed("S3_FORCE_PATH_STYLE", true)?,
+            s3_download_expiry_secs: parsed("S3_DOWNLOAD_EXPIRY_SECS", 300)?,
         })
     }
 }

@@ -68,6 +68,26 @@ impl AuthMutation {
         let user = require_auth(ctx)?;
         Ok(services(ctx).payments.verify_premium(user.id, &reference).await?.into())
     }
+
+    /// Create a Paystack checkout for one published learning resource.
+    async fn initialize_resource_payment(
+        &self,
+        ctx: &Context<'_>,
+        resource_id: ID,
+    ) -> Result<PaymentCheckout, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).payments.initialize_resource(user.id, parse_id(&resource_id)?).await?.into())
+    }
+
+    /// Verify payment and permanently grant the caller access to the resource.
+    async fn verify_resource_payment(
+        &self,
+        ctx: &Context<'_>,
+        reference: String,
+    ) -> Result<ResourcePaymentConfirmation, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).payments.verify_resource(user.id, &reference).await?.into())
+    }
 }
 
 #[derive(Default)]
@@ -123,6 +143,30 @@ pub struct AdminMutation;
 
 #[Object]
 impl AdminMutation {
+    /// [admin] Create resource metadata. documentObjectKey is stored privately and never returned.
+    async fn create_learning_resource(
+        &self,
+        ctx: &Context<'_>,
+        input: CreateLearningResourceInput,
+    ) -> Result<LearningResource, ApiError> {
+        let admin = require_admin(ctx)?;
+        let resource = services(ctx).resources.create(admin.id, input.into_cmd()?).await?;
+        Ok(crate::resource::model::ResourceView { resource, has_access: false }.into())
+    }
+
+    /// [admin]
+    async fn publish_learning_resource(&self, ctx: &Context<'_>, id: ID) -> Result<LearningResource, ApiError> {
+        require_admin(ctx)?;
+        let resource = services(ctx).resources.publish(parse_id(&id)?).await?;
+        Ok(crate::resource::model::ResourceView { resource, has_access: false }.into())
+    }
+
+    /// [admin] Manual entitlement for support, complimentary access, or testing.
+    async fn grant_learning_resource(&self, ctx: &Context<'_>, user_id: ID, resource_id: ID) -> Result<bool, ApiError> {
+        require_admin(ctx)?;
+        services(ctx).resources.grant(parse_id(&user_id)?, parse_id(&resource_id)?).await?;
+        Ok(true)
+    }
     /// [admin]
     async fn create_grade(&self, ctx: &Context<'_>, input: CreateGradeInput) -> Result<Grade, ApiError> {
         require_admin(ctx)?;

@@ -57,6 +57,10 @@ impl QuizService {
         repository::list_quizzes(&self.pool, &filter, limit, offset).await
     }
 
+    pub async fn count_admin(&self, filter: QuizFilter) -> AppResult<i64> {
+        repository::count_quizzes(&self.pool, &filter).await
+    }
+
     pub async fn get_published(&self, id: Uuid) -> AppResult<QuizRecord> {
         repository::get_quiz(&self.pool, id).await?.filter(|q| q.is_published).ok_or(AppError::NotFound("quiz"))
     }

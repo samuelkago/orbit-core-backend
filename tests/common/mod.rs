@@ -35,6 +35,13 @@ pub fn test_config(free_quizzes_per_day: i32) -> Config {
         free_quizzes_per_day,
         bootstrap_admin_email: None,
         bootstrap_admin_password: None,
+        s3_endpoint: None,
+        s3_region: "us-east-1".into(),
+        s3_bucket: None,
+        s3_access_key: None,
+        s3_secret_key: None,
+        s3_force_path_style: true,
+        s3_download_expiry_secs: 300,
     }
 }
 

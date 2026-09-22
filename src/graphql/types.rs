@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::services;
 use crate::{
+    admin::model as admin,
     auth::require_auth,
     curriculum::model as cur,
     dashboard as dash,
@@ -19,6 +20,7 @@ use crate::{
     learning::model::MasteryDetail,
     payment::service::{
         PaymentCheckout as DomainPaymentCheckout, PaymentConfirmation as DomainPaymentConfirmation,
+        ResourcePaymentConfirmation as DomainResourcePaymentConfirmation,
         SubscriptionStatus as DomainSubscriptionStatus,
     },
     question::model::{Difficulty, OptionRecord, QuestionRecord},
@@ -26,6 +28,7 @@ use crate::{
         AnswerOutcome, AttemptRecord, MasteryChange as DomainMasteryChange, QuestionWithOptions, QuizOutcome,
         QuizProgressRecord, QuizQuestionRecord, QuizRecord, ReviewItem, STATUS_SUBMITTED,
     },
+    resource::model::{ResourceDownload as DomainResourceDownload, ResourceView as DomainResourceView},
     user::{
         model::{
             LeaderboardEntry as DomainLeaderboardEntry, LeaderboardPeriod as DomainLeaderboardPeriod,
@@ -34,6 +37,311 @@ use crate::{
         service::AuthResult,
     },
 };
+
+#[derive(SimpleObject)]
+pub struct AdminStudent {
+    pub id: ID,
+    pub email: String,
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+    pub status: String,
+    pub account_tier: String,
+    pub premium_expires_at: Option<DateTime<Utc>>,
+    pub total_xp: i64,
+    pub current_level: i32,
+    pub grade_id: Option<ID>,
+    pub grade_name: Option<String>,
+    pub onboarding_completed: bool,
+    pub attempt_count: i64,
+    pub completed_attempts: i64,
+    pub average_score: f64,
+    pub total_paid: i64,
+    pub last_activity_at: Option<DateTime<Utc>>,
+    pub last_login_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+impl From<admin::StudentSummary> for AdminStudent {
+    fn from(v: admin::StudentSummary) -> Self {
+        Self {
+            id: v.id.into(),
+            email: v.email,
+            username: v.username,
+            display_name: v.display_name,
+            status: v.status,
+            account_tier: v.account_tier,
+            premium_expires_at: v.premium_expires_at,
+            total_xp: v.total_xp,
+            current_level: v.current_level,
+            grade_id: v.grade_id.map(Into::into),
+            grade_name: v.grade_name,
+            onboarding_completed: v.onboarding_completed,
+            attempt_count: v.attempt_count,
+            completed_attempts: v.completed_attempts,
+            average_score: v.average_score,
+            total_paid: v.total_paid,
+            last_activity_at: v.last_activity_at,
+            last_login_at: v.last_login_at,
+            created_at: v.created_at,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminStudentPage {
+    pub items: Vec<AdminStudent>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+#[derive(SimpleObject)]
+pub struct AdminStudentSubject {
+    pub id: ID,
+    pub name: String,
+    pub code: String,
+}
+impl From<admin::StudentSubject> for AdminStudentSubject {
+    fn from(v: admin::StudentSubject) -> Self {
+        Self { id: v.id.into(), name: v.name, code: v.code }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminStudentAttempt {
+    pub id: ID,
+    pub quiz_id: ID,
+    pub quiz_title: String,
+    pub status: String,
+    pub percentage: f64,
+    pub correct_answers: i32,
+    pub total_questions: i32,
+    pub earned_xp: i32,
+    pub time_spent_seconds: i32,
+    pub started_at: DateTime<Utc>,
+    pub submitted_at: Option<DateTime<Utc>>,
+}
+impl From<admin::StudentAttempt> for AdminStudentAttempt {
+    fn from(v: admin::StudentAttempt) -> Self {
+        Self {
+            id: v.id.into(),
+            quiz_id: v.quiz_id.into(),
+            quiz_title: v.quiz_title,
+            status: v.status,
+            percentage: v.percentage,
+            correct_answers: v.correct_answers,
+            total_questions: v.total_questions,
+            earned_xp: v.earned_xp,
+            time_spent_seconds: v.time_spent_seconds,
+            started_at: v.started_at,
+            submitted_at: v.submitted_at,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminStudentMastery {
+    pub concept_id: ID,
+    pub concept_name: String,
+    pub subject_name: String,
+    pub mastery_score: f64,
+    pub attempts: i32,
+    pub correct_attempts: i32,
+    pub last_attempted_at: Option<DateTime<Utc>>,
+}
+impl From<admin::StudentMastery> for AdminStudentMastery {
+    fn from(v: admin::StudentMastery) -> Self {
+        Self {
+            concept_id: v.concept_id.into(),
+            concept_name: v.concept_name,
+            subject_name: v.subject_name,
+            mastery_score: v.mastery_score,
+            attempts: v.attempts,
+            correct_attempts: v.correct_attempts,
+            last_attempted_at: v.last_attempted_at,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminPayment {
+    pub id: ID,
+    pub user_id: ID,
+    pub user_email: String,
+    pub user_name: Option<String>,
+    pub reference: String,
+    pub amount: i64,
+    pub currency: String,
+    pub status: String,
+    pub product_type: String,
+    pub resource_id: Option<ID>,
+    pub resource_title: Option<String>,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub subscription_ends_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+impl From<admin::AdminPayment> for AdminPayment {
+    fn from(v: admin::AdminPayment) -> Self {
+        Self {
+            id: v.id.into(),
+            user_id: v.user_id.into(),
+            user_email: v.user_email,
+            user_name: v.user_name,
+            reference: v.reference,
+            amount: v.amount,
+            currency: v.currency,
+            status: v.status,
+            product_type: v.product_type,
+            resource_id: v.resource_id.map(Into::into),
+            resource_title: v.resource_title,
+            paid_at: v.paid_at,
+            subscription_ends_at: v.subscription_ends_at,
+            created_at: v.created_at,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminPaymentPage {
+    pub items: Vec<AdminPayment>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+#[derive(SimpleObject)]
+pub struct AdminStudentDetail {
+    pub student: AdminStudent,
+    pub subjects: Vec<AdminStudentSubject>,
+    pub attempts: Vec<AdminStudentAttempt>,
+    pub mastery: Vec<AdminStudentMastery>,
+    pub payments: Vec<AdminPayment>,
+}
+#[derive(SimpleObject)]
+pub struct AdminMetrics {
+    pub total_students: i64,
+    pub new_students_7d: i64,
+    pub new_students_30d: i64,
+    pub active_students_7d: i64,
+    pub active_students_30d: i64,
+    pub premium_students: i64,
+    pub onboarding_completed: i64,
+    pub total_attempts: i64,
+    pub completed_attempts: i64,
+    pub average_score: f64,
+    pub questions_answered: i64,
+    pub correct_answers: i64,
+    pub successful_payments: i64,
+    pub pending_payments: i64,
+    pub total_revenue: i64,
+    pub subscription_revenue: i64,
+    pub resource_revenue: i64,
+    pub grades: i64,
+    pub subjects: i64,
+    pub questions: i64,
+    pub quizzes: i64,
+    pub resources: i64,
+}
+impl From<admin::AdminMetrics> for AdminMetrics {
+    fn from(v: admin::AdminMetrics) -> Self {
+        Self {
+            total_students: v.total_students,
+            new_students_7d: v.new_students_7d,
+            new_students_30d: v.new_students_30d,
+            active_students_7d: v.active_students_7d,
+            active_students_30d: v.active_students_30d,
+            premium_students: v.premium_students,
+            onboarding_completed: v.onboarding_completed,
+            total_attempts: v.total_attempts,
+            completed_attempts: v.completed_attempts,
+            average_score: v.average_score,
+            questions_answered: v.questions_answered,
+            correct_answers: v.correct_answers,
+            successful_payments: v.successful_payments,
+            pending_payments: v.pending_payments,
+            total_revenue: v.total_revenue,
+            subscription_revenue: v.subscription_revenue,
+            resource_revenue: v.resource_revenue,
+            grades: v.grades,
+            subjects: v.subjects,
+            questions: v.questions,
+            quizzes: v.quizzes,
+            resources: v.resources,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminDailyMetric {
+    pub date: NaiveDate,
+    pub signups: i64,
+    pub active_students: i64,
+    pub attempts: i64,
+    pub revenue: i64,
+}
+impl From<admin::DailyMetric> for AdminDailyMetric {
+    fn from(v: admin::DailyMetric) -> Self {
+        Self {
+            date: v.date,
+            signups: v.signups,
+            active_students: v.active_students,
+            attempts: v.attempts,
+            revenue: v.revenue,
+        }
+    }
+}
+#[derive(SimpleObject)]
+pub struct AdminDashboard {
+    pub metrics: AdminMetrics,
+    pub daily: Vec<AdminDailyMetric>,
+}
+
+#[derive(SimpleObject)]
+pub struct LearningResource {
+    pub id: ID,
+    pub source_title: String,
+    pub description: String,
+    pub preview_image_url: String,
+    pub price_amount: i64,
+    pub currency: String,
+    pub grade_id: ID,
+    pub subject_id: ID,
+    pub is_published: bool,
+    pub has_access: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(SimpleObject)]
+pub struct LearningResourcePage {
+    pub items: Vec<LearningResource>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+
+impl From<DomainResourceView> for LearningResource {
+    fn from(value: DomainResourceView) -> Self {
+        let r = value.resource;
+        Self {
+            id: r.id.into(),
+            source_title: r.source_title,
+            description: r.description,
+            preview_image_url: r.preview_image_url,
+            price_amount: r.price_amount,
+            currency: r.currency,
+            grade_id: r.grade_id.into(),
+            subject_id: r.subject_id.into(),
+            is_published: r.is_published,
+            has_access: value.has_access,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ResourceDownload {
+    pub url: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+impl From<DomainResourceDownload> for ResourceDownload {
+    fn from(value: DomainResourceDownload) -> Self {
+        Self { url: value.url, expires_at: value.expires_at }
+    }
+}
 
 #[derive(SimpleObject)]
 pub struct PaymentCheckout {
@@ -69,6 +377,25 @@ impl From<DomainPaymentConfirmation> for PaymentConfirmation {
             status: value.status,
             account_tier: value.account_tier,
             expires_at: value.expires_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ResourcePaymentConfirmation {
+    pub reference: String,
+    pub status: String,
+    pub resource_id: ID,
+    pub has_access: bool,
+}
+
+impl From<DomainResourcePaymentConfirmation> for ResourcePaymentConfirmation {
+    fn from(value: DomainResourcePaymentConfirmation) -> Self {
+        Self {
+            reference: value.reference,
+            status: value.status,
+            resource_id: value.resource_id.into(),
+            has_access: value.has_access,
         }
     }
 }
@@ -300,6 +627,14 @@ pub struct Quiz {
     pub created_at: DateTime<Utc>,
     #[graphql(skip)]
     uuid: Uuid,
+}
+
+#[derive(SimpleObject)]
+pub struct QuizPage {
+    pub items: Vec<Quiz>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
 }
 
 impl From<QuizRecord> for Quiz {
@@ -813,6 +1148,14 @@ pub struct AdminQuestion {
     pub is_published: bool,
     pub created_at: DateTime<Utc>,
     pub options: Vec<AdminOption>,
+}
+
+#[derive(SimpleObject)]
+pub struct AdminQuestionPage {
+    pub items: Vec<AdminQuestion>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
 }
 
 impl From<(QuestionRecord, Vec<OptionRecord>)> for AdminQuestion {

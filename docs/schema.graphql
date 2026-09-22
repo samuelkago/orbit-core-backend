@@ -19,6 +19,13 @@ type AdminQuestion {
 	options: [AdminOption!]!
 }
 
+type AdminQuestionPage {
+	items: [AdminQuestion!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
 """
 Immediate feedback for one answered question.
 """
@@ -81,6 +88,24 @@ input CreateGradeInput {
 	name: String!
 	code: String!
 	levelNumber: Int!
+}
+
+input CreateLearningResourceInput {
+	sourceTitle: String!
+	description: String!
+	previewImageUrl: String!
+	"""
+	Price in the currency's smallest unit (KES cents). Example: KES 200 = 20000.
+	"""
+	priceAmount: Int!
+	currency: String! = "KES"
+	gradeId: ID!
+	subjectId: ID!
+	"""
+	Private RustFS/S3 object key, for example resources/grade-4/fractions.pdf. Never a URL.
+	"""
+	documentObjectKey: String!
+	publish: Boolean! = false
 }
 
 input CreateQuestionInput {
@@ -215,6 +240,28 @@ type LearningProfile {
 	onboardingCompleted: Boolean!
 }
 
+type LearningResource {
+	id: ID!
+	sourceTitle: String!
+	description: String!
+	previewImageUrl: String!
+	priceAmount: Int!
+	currency: String!
+	gradeId: ID!
+	subjectId: ID!
+	isPublished: Boolean!
+	hasAccess: Boolean!
+	createdAt: DateTime!
+	updatedAt: DateTime!
+}
+
+type LearningResourcePage {
+	items: [LearningResource!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
 type LevelProgress {
 	level: Int!
 	totalXp: Int!
@@ -284,6 +331,14 @@ type MutationRoot {
 	"""
 	verifyPremiumPayment(reference: String!): PaymentConfirmation!
 	"""
+	Create a Paystack checkout for one published learning resource.
+	"""
+	initializeResourcePayment(resourceId: ID!): PaymentCheckout!
+	"""
+	Verify payment and permanently grant the caller access to the resource.
+	"""
+	verifyResourcePayment(reference: String!): ResourcePaymentConfirmation!
+	"""
 	Start a quiz, or resume the in-progress attempt for it.
 	"""
 	startQuiz(quizId: ID!): QuizAttempt!
@@ -299,6 +354,18 @@ type MutationRoot {
 	Score the attempt; award XP; update mastery and streak. Safe to call twice.
 	"""
 	submitQuiz(attemptId: ID!): QuizResult!
+	"""
+	[admin] Create resource metadata. documentObjectKey is stored privately and never returned.
+	"""
+	createLearningResource(input: CreateLearningResourceInput!): LearningResource!
+	"""
+	[admin]
+	"""
+	publishLearningResource(id: ID!): LearningResource!
+	"""
+	[admin] Manual entitlement for support, complimentary access, or testing.
+	"""
+	grantLearningResource(userId: ID!, resourceId: ID!): Boolean!
 	"""
 	[admin]
 	"""
@@ -408,12 +475,33 @@ type QueryRoot {
 	The caller's latest state for every quiz they have started.
 	"""
 	myQuizProgress: [QuizProgress!]!
+	"""
+	Published resource metadata. The private document key is never part of this type.
+	"""
+	resources(gradeId: ID, subjectId: ID, limit: Int, offset: Int): [LearningResource!]!
+	resource(id: ID!): LearningResource!
+	"""
+	Returns a short-lived signed RustFS URL only when the caller owns this resource.
+	"""
+	resourceDownload(id: ID!): ResourceDownload!
 	myDashboard: Dashboard!
 	myMastery: [Mastery!]!
+	"""
+	[admin] Paginated resources with a total count for scalable admin tables.
+	"""
+	adminResourcesPage(gradeId: ID, subjectId: ID, isPublished: Boolean, limit: Int, offset: Int): LearningResourcePage!
+	"""
+	[admin] Published and draft resources. Private object keys remain hidden.
+	"""
+	adminResources(gradeId: ID, subjectId: ID, isPublished: Boolean, limit: Int, offset: Int): [LearningResource!]!
 	"""
 	[admin] Questions including the answer key. Paginated (default 50, max 200).
 	"""
 	adminQuestions(conceptId: ID, isPublished: Boolean, limit: Int, offset: Int): [AdminQuestion!]!
+	"""
+	[admin] Paginated questions with a total count for scalable admin tables.
+	"""
+	adminQuestionsPage(conceptId: ID, isPublished: Boolean, limit: Int, offset: Int): AdminQuestionPage!
 	"""
 	[admin] One question including the answer key.
 	"""
@@ -422,6 +510,10 @@ type QueryRoot {
 	[admin] All quizzes, published or not.
 	"""
 	adminQuizzes(gradeId: ID, subjectId: ID, topicId: ID, isPublished: Boolean, limit: Int, offset: Int): [Quiz!]!
+	"""
+	[admin] Paginated quizzes with a total count for scalable admin tables.
+	"""
+	adminQuizzesPage(gradeId: ID, subjectId: ID, topicId: ID, isPublished: Boolean, limit: Int, offset: Int): QuizPage!
 }
 
 """
@@ -490,6 +582,13 @@ type QuizAttempt {
 	answers: [AnswerResult!]!
 }
 
+type QuizPage {
+	items: [Quiz!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
 type QuizProgress {
 	quizId: ID!
 	attemptId: ID!
@@ -524,6 +623,18 @@ input RegisterInput {
 	firstName: String
 	lastName: String
 	username: String
+}
+
+type ResourceDownload {
+	url: String!
+	expiresAt: DateTime!
+}
+
+type ResourcePaymentConfirmation {
+	reference: String!
+	status: String!
+	resourceId: ID!
+	hasAccess: Boolean!
 }
 
 type ReviewOption {
@@ -620,4 +731,3 @@ schema {
 	query: QueryRoot
 	mutation: MutationRoot
 }
-
