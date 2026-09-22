@@ -73,17 +73,21 @@ struct PaystackWebhookData {
 
 async fn paystack_callback(State(state): State<AppState>, Query(query): Query<PaystackCallbackQuery>) -> Redirect {
     let reference = query.reference.or(query.trxref);
-    let status = match reference {
+    let (status, product, reference) = match reference {
         Some(reference) => match state.payments.verify_reference(&reference).await {
-            Ok(confirmation) => confirmation.status,
+            Ok(confirmation) => (confirmation.status, confirmation.account_tier, Some(reference)),
             Err(error) => {
                 tracing::warn!(%error, %reference, "Paystack callback verification failed");
-                "pending".to_string()
+                ("pending".to_string(), "unknown".to_string(), Some(reference))
             }
         },
-        None => "invalid".to_string(),
+        None => ("invalid".to_string(), "unknown".to_string(), None),
     };
-    Redirect::to(&format!("{}/payment/callback?status={status}", state.web_app_url.trim_end_matches('/')))
+    let reference_query = reference.map(|value| format!("&reference={value}")).unwrap_or_default();
+    Redirect::to(&format!(
+        "{}/payment/callback?status={status}&type={product}{reference_query}",
+        state.web_app_url.trim_end_matches('/')
+    ))
 }
 
 async fn paystack_webhook(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
