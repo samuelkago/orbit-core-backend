@@ -28,7 +28,10 @@ use crate::{
         AnswerOutcome, AttemptRecord, MasteryChange as DomainMasteryChange, QuestionWithOptions, QuizOutcome,
         QuizProgressRecord, QuizQuestionRecord, QuizRecord, ReviewItem, STATUS_SUBMITTED,
     },
-    resource::model::{ResourceDownload as DomainResourceDownload, ResourceView as DomainResourceView},
+    resource::model::{
+        ResourceDownload as DomainResourceDownload, ResourceUpload as DomainResourceUpload,
+        ResourceView as DomainResourceView,
+    },
     user::{
         model::{
             LeaderboardEntry as DomainLeaderboardEntry, LeaderboardPeriod as DomainLeaderboardPeriod,
@@ -160,7 +163,7 @@ impl From<admin::StudentMastery> for AdminStudentMastery {
 #[derive(SimpleObject)]
 pub struct AdminPayment {
     pub id: ID,
-    pub user_id: ID,
+    pub user_id: Option<ID>,
     pub user_email: String,
     pub user_name: Option<String>,
     pub reference: String,
@@ -178,7 +181,7 @@ impl From<admin::AdminPayment> for AdminPayment {
     fn from(v: admin::AdminPayment) -> Self {
         Self {
             id: v.id.into(),
-            user_id: v.user_id.into(),
+            user_id: v.user_id.map(Into::into),
             user_email: v.user_email,
             user_name: v.user_name,
             reference: v.reference,
@@ -288,8 +291,10 @@ pub struct AdminDashboard {
 }
 
 #[derive(SimpleObject)]
+#[graphql(complex)]
 pub struct LearningResource {
     pub id: ID,
+    pub slug: String,
     pub source_title: String,
     pub description: String,
     pub preview_image_url: String,
@@ -301,6 +306,20 @@ pub struct LearningResource {
     pub has_access: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[ComplexObject]
+impl LearningResource {
+    async fn grade(&self, ctx: &Context<'_>) -> Result<Grade, ApiError> {
+        let id = self.grade_id.parse::<Uuid>().map_err(|_| crate::error::AppError::validation("invalid grade ID"))?;
+        Ok(services(ctx).curriculum.grade(id).await?.into())
+    }
+
+    async fn subject(&self, ctx: &Context<'_>) -> Result<Subject, ApiError> {
+        let id =
+            self.subject_id.parse::<Uuid>().map_err(|_| crate::error::AppError::validation("invalid subject ID"))?;
+        Ok(services(ctx).curriculum.subject(id).await?.into())
+    }
 }
 
 #[derive(SimpleObject)]
@@ -316,6 +335,7 @@ impl From<DomainResourceView> for LearningResource {
         let r = value.resource;
         Self {
             id: r.id.into(),
+            slug: r.slug,
             source_title: r.source_title,
             description: r.description,
             preview_image_url: r.preview_image_url,
@@ -340,6 +360,25 @@ pub struct ResourceDownload {
 impl From<DomainResourceDownload> for ResourceDownload {
     fn from(value: DomainResourceDownload) -> Self {
         Self { url: value.url, expires_at: value.expires_at }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ResourceUpload {
+    pub upload_url: String,
+    pub object_key: String,
+    pub content_type: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+impl From<DomainResourceUpload> for ResourceUpload {
+    fn from(value: DomainResourceUpload) -> Self {
+        Self {
+            upload_url: value.upload_url,
+            object_key: value.object_key,
+            content_type: value.content_type,
+            expires_at: value.expires_at,
+        }
     }
 }
 
@@ -387,6 +426,7 @@ pub struct ResourcePaymentConfirmation {
     pub status: String,
     pub resource_id: ID,
     pub has_access: bool,
+    pub download_url: Option<String>,
 }
 
 impl From<DomainResourcePaymentConfirmation> for ResourcePaymentConfirmation {
@@ -396,6 +436,7 @@ impl From<DomainResourcePaymentConfirmation> for ResourcePaymentConfirmation {
             status: value.status,
             resource_id: value.resource_id.into(),
             has_access: value.has_access,
+            download_url: value.download_url,
         }
     }
 }

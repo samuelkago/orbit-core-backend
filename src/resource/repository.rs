@@ -1,10 +1,10 @@
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-use super::model::{CreateResourceCmd, LearningResource, ResourceFilter};
+use super::model::{CreateResourceCmd, LearningResource, ResourceFilter, UpdateResourceCmd};
 use crate::error::AppResult;
 
-const COLUMNS: &str = "id, source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by, created_at, updated_at";
+const COLUMNS: &str = "id, slug, source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by, created_at, updated_at";
 
 pub async fn insert<'e>(
     ex: impl PgExecutor<'e>,
@@ -12,16 +12,48 @@ pub async fn insert<'e>(
     cmd: &CreateResourceCmd,
 ) -> AppResult<LearningResource> {
     Ok(sqlx::query_as::<_, LearningResource>(&format!(
-        "INSERT INTO learning_resources (source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {COLUMNS}"
-    )).bind(&cmd.source_title).bind(&cmd.description).bind(&cmd.preview_image_url).bind(cmd.price_amount)
+        "INSERT INTO learning_resources (slug, source_title, description, preview_image_url, price_amount, currency, grade_id, subject_id, document_object_key, is_published, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING {COLUMNS}"
+    )).bind(cmd.slug.as_ref().expect("validated slug")).bind(&cmd.source_title).bind(&cmd.description).bind(&cmd.preview_image_url).bind(cmd.price_amount)
       .bind(&cmd.currency).bind(cmd.grade_id).bind(cmd.subject_id).bind(&cmd.document_object_key)
       .bind(cmd.publish).bind(admin_id).fetch_one(ex).await?)
+}
+
+pub async fn update<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    cmd: &UpdateResourceCmd,
+) -> AppResult<Option<LearningResource>> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!(
+        "UPDATE learning_resources SET slug=$2, source_title=$3, description=$4, preview_image_url=$5,
+         price_amount=$6, currency=$7, grade_id=$8, subject_id=$9,
+         document_object_key=COALESCE($10, document_object_key), updated_at=NOW()
+         WHERE id=$1 RETURNING {COLUMNS}"
+    ))
+    .bind(id)
+    .bind(cmd.slug.as_ref().expect("validated slug"))
+    .bind(&cmd.source_title)
+    .bind(&cmd.description)
+    .bind(&cmd.preview_image_url)
+    .bind(cmd.price_amount)
+    .bind(&cmd.currency)
+    .bind(cmd.grade_id)
+    .bind(cmd.subject_id)
+    .bind(&cmd.document_object_key)
+    .fetch_optional(ex)
+    .await?)
 }
 
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> AppResult<Option<LearningResource>> {
     Ok(sqlx::query_as::<_, LearningResource>(&format!("SELECT {COLUMNS} FROM learning_resources WHERE id = $1"))
         .bind(id)
+        .fetch_optional(ex)
+        .await?)
+}
+
+pub async fn get_by_slug<'e>(ex: impl PgExecutor<'e>, slug: &str) -> AppResult<Option<LearningResource>> {
+    Ok(sqlx::query_as::<_, LearningResource>(&format!("SELECT {COLUMNS} FROM learning_resources WHERE slug = $1"))
+        .bind(slug)
         .fetch_optional(ex)
         .await?)
 }

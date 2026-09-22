@@ -46,6 +46,22 @@ S3_DOWNLOAD_EXPIRY_SECS=300
 
 Keep `orbit-resources` private. Preview images should be uploaded to a separate public bucket/CDN and their public URL supplied as `previewImageUrl`. After Paystack verifies a resource purchase, the API creates a permanent entitlement. `resourceDownload(id:)` checks that entitlement and returns an S3 Signature V4 URL that expires after `S3_DOWNLOAD_EXPIRY_SECS` (clamped to 60–3600 seconds).
 
+The admin uses an admin-only GraphQL mutation to create a signed `PUT` URL, then uploads the resource document directly from the browser. Configure the private bucket CORS policy to allow the admin-panel origin:
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:3001", "https://admin.your-domain.example"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Replace the production example origin, keep the bucket private, and grant the S3 access key `PutObject` and `GetObject` only for the configured resource bucket/prefix.
+
 Prices use the currency's smallest unit: `20000` means KES 200. The resource payment flow is `initializeResourcePayment(resourceId:)`, Paystack checkout, `verifyResourcePayment(reference:)`, then `resourceDownload(id:)`.
 Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
 Every normal API startup runs all pending embedded migrations before binding port 7777.

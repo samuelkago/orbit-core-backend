@@ -23,6 +23,14 @@ impl CurriculumService {
         repository::list_grades(&self.pool).await
     }
 
+    pub async fn grade(&self, id: Uuid) -> AppResult<Grade> {
+        repository::get_grade(&self.pool, id).await?.ok_or(AppError::NotFound("grade"))
+    }
+
+    pub async fn subject(&self, id: Uuid) -> AppResult<Subject> {
+        repository::get_subject(&self.pool, id).await?.ok_or(AppError::NotFound("subject"))
+    }
+
     pub async fn subjects(&self, grade_id: Uuid) -> AppResult<Vec<Subject>> {
         repository::list_subjects_for_grade(&self.pool, grade_id).await
     }

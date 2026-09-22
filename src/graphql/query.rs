@@ -112,10 +112,15 @@ impl ResourceQuery {
         Ok(services(ctx).resources.get_published(user_id, parse_id(&id)?).await?.into())
     }
 
-    /// Returns a short-lived signed RustFS URL only when the caller owns this resource.
+    async fn resource_by_slug(&self, ctx: &Context<'_>, slug: String) -> Result<LearningResource, ApiError> {
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        Ok(services(ctx).resources.get_published_by_slug(user_id, &slug).await?.into())
+    }
+
+    /// Returns a short-lived signed URL for free resources or resources owned by the caller.
     async fn resource_download(&self, ctx: &Context<'_>, id: ID) -> Result<ResourceDownload, ApiError> {
-        let user = require_auth(ctx)?;
-        Ok(services(ctx).resources.download(user.id, parse_id(&id)?).await?.into())
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        Ok(services(ctx).resources.download(user_id, parse_id(&id)?).await?.into())
     }
 }
 

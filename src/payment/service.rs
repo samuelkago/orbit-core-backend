@@ -42,6 +42,7 @@ pub struct ResourcePaymentConfirmation {
     pub status: String,
     pub resource_id: Uuid,
     pub has_access: bool,
+    pub download_url: Option<String>,
 }
 
 #[derive(Clone)]
@@ -137,9 +138,14 @@ impl PaymentService {
         })
     }
 
-    pub async fn initialize_resource(&self, user_id: Uuid, resource_id: Uuid) -> AppResult<PaymentCheckout> {
+    pub async fn initialize_resource(
+        &self,
+        user_id: Option<Uuid>,
+        buyer_email: &str,
+        resource_id: Uuid,
+    ) -> AppResult<PaymentCheckout> {
         let secret = self.secret()?;
-        let user = user_repo::find_by_id(&self.pool, user_id).await?.ok_or(AppError::NotFound("user"))?;
+        let buyer_email = crate::validation::email(buyer_email)?;
         let resource: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT price_amount, currency, source_title FROM learning_resources WHERE id = $1 AND is_published = TRUE",
         )
@@ -155,15 +161,15 @@ impl PaymentService {
         if currency != "KES" {
             return Err(AppError::Validation("Paystack resource checkout currently supports KES only".into()));
         }
-        let reference = format!("orbit-resource-{}-{}", user_id.simple(), Uuid::new_v4().simple());
-        sqlx::query("INSERT INTO payments (user_id, reference, amount, currency, product_type, resource_id) VALUES ($1,$2,$3,$4,'learning_resource',$5)")
-            .bind(user_id).bind(&reference).bind(amount).bind(&currency).bind(resource_id).execute(&self.pool).await?;
+        let reference = format!("orbit-resource-{}", Uuid::new_v4().simple());
+        sqlx::query("INSERT INTO payments (user_id, buyer_email, reference, amount, currency, product_type, resource_id) VALUES ($1,$2,$3,$4,$5,'learning_resource',$6)")
+            .bind(user_id).bind(&buyer_email).bind(&reference).bind(amount).bind(&currency).bind(resource_id).execute(&self.pool).await?;
         let body = InitializeRequest {
-            email: &user.email,
+            email: &buyer_email,
             amount: amount.to_string(),
             currency: "KES",
             reference: &reference,
-            metadata: serde_json::json!({"user_id": user_id, "product": "learning_resource", "resource_id": resource_id, "title": title}),
+            metadata: serde_json::json!({"product": "learning_resource", "resource_id": resource_id, "title": title}),
             callback_url: &self.callback_url,
         };
         let response = self
@@ -190,21 +196,35 @@ impl PaymentService {
         Ok(PaymentCheckout { access_code: response.data.access_code, reference, amount, currency })
     }
 
-    pub async fn verify_resource(&self, user_id: Uuid, reference: &str) -> AppResult<ResourcePaymentConfirmation> {
+    pub async fn verify_resource(
+        &self,
+        reference: &str,
+        buyer_email: Option<&str>,
+    ) -> AppResult<ResourcePaymentConfirmation> {
         let secret = self.secret()?;
-        let payment: Option<(Uuid, Uuid, i64, String, String)> = sqlx::query_as(
-            "SELECT id, resource_id, amount, currency, status FROM payments WHERE user_id = $1 AND reference = $2 AND product_type = 'learning_resource'",
-        ).bind(user_id).bind(reference).fetch_optional(&self.pool).await?;
-        let Some((payment_id, resource_id, expected_amount, expected_currency, local_status)) = payment else {
+        let payment: Option<(Uuid, Option<Uuid>, Uuid, i64, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, user_id, resource_id, amount, currency, status, buyer_email FROM payments WHERE reference = $1 AND product_type = 'learning_resource'",
+        ).bind(reference).fetch_optional(&self.pool).await?;
+        let Some((payment_id, user_id, resource_id, expected_amount, expected_currency, local_status, stored_email)) =
+            payment
+        else {
             return Err(AppError::NotFound("payment"));
         };
+        if let Some(expected_email) = buyer_email {
+            if stored_email.as_deref().is_none_or(|email| !email.eq_ignore_ascii_case(expected_email.trim())) {
+                return Err(AppError::NotFound("payment"));
+            }
+        }
         if local_status == "success" {
-            crate::resource::repository::grant_access(&self.pool, user_id, resource_id, Some(payment_id)).await?;
+            if let Some(user_id) = user_id {
+                crate::resource::repository::grant_access(&self.pool, user_id, resource_id, Some(payment_id)).await?;
+            }
             return Ok(ResourcePaymentConfirmation {
                 reference: reference.into(),
                 status: "success".into(),
                 resource_id,
                 has_access: true,
+                download_url: None,
             });
         }
         let response = self
@@ -234,7 +254,9 @@ impl PaymentService {
             if current != "success" {
                 sqlx::query("UPDATE payments SET status='success', paid_at=COALESCE($2::timestamptz,NOW()), provider_response=$3 WHERE id=$1")
                     .bind(payment_id).bind(data.paid_at).bind(serde_json::to_value(&data).ok()).execute(&mut *tx).await?;
-                crate::resource::repository::grant_access(&mut *tx, user_id, resource_id, Some(payment_id)).await?;
+                if let Some(user_id) = user_id {
+                    crate::resource::repository::grant_access(&mut *tx, user_id, resource_id, Some(payment_id)).await?;
+                }
             }
             tx.commit().await?;
             return Ok(ResourcePaymentConfirmation {
@@ -242,6 +264,7 @@ impl PaymentService {
                 status: "success".into(),
                 resource_id,
                 has_access: true,
+                download_url: None,
             });
         }
         if matches!(data.status.as_str(), "failed" | "abandoned") {
@@ -257,6 +280,7 @@ impl PaymentService {
             status: data.status,
             resource_id,
             has_access: false,
+            download_url: None,
         })
     }
 
@@ -382,14 +406,14 @@ impl PaymentService {
     /// Verify a transaction located by its unguessable provider reference. Used by
     /// Paystack's server callback and webhook; the provider API remains the source of truth.
     pub async fn verify_reference(&self, reference: &str) -> AppResult<PaymentConfirmation> {
-        let payment: Option<(Uuid, String)> =
+        let payment: Option<(Option<Uuid>, String)> =
             sqlx::query_as("SELECT user_id, product_type FROM payments WHERE reference = $1")
                 .bind(reference)
                 .fetch_optional(&self.pool)
                 .await?;
         let (user_id, product_type) = payment.ok_or(AppError::NotFound("payment"))?;
         if product_type == "learning_resource" {
-            let result = self.verify_resource(user_id, reference).await?;
+            let result = self.verify_resource(reference, None).await?;
             Ok(PaymentConfirmation {
                 reference: result.reference,
                 status: result.status,
@@ -397,7 +421,11 @@ impl PaymentService {
                 expires_at: None,
             })
         } else {
-            self.verify_premium(user_id, reference).await
+            self.verify_premium(
+                user_id.ok_or_else(|| AppError::Internal("subscription payment has no user".into()))?,
+                reference,
+            )
+            .await
         }
     }
 

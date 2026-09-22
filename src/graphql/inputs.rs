@@ -23,6 +23,8 @@ pub struct RegisterInput {
 
 #[derive(InputObject)]
 pub struct CreateLearningResourceInput {
+    /// Optional SEO slug. Defaults to a slug generated from the title.
+    pub slug: Option<String>,
     pub source_title: String,
     pub description: String,
     pub preview_image_url: String,
@@ -41,6 +43,7 @@ pub struct CreateLearningResourceInput {
 impl CreateLearningResourceInput {
     pub fn into_cmd(self) -> AppResult<CreateResourceCmd> {
         Ok(CreateResourceCmd {
+            slug: self.slug,
             source_title: self.source_title,
             description: self.description,
             preview_image_url: self.preview_image_url,
@@ -50,6 +53,37 @@ impl CreateLearningResourceInput {
             subject_id: parse_id(&self.subject_id)?,
             document_object_key: self.document_object_key,
             publish: self.publish,
+        })
+    }
+}
+
+#[derive(InputObject)]
+pub struct UpdateLearningResourceInput {
+    pub slug: Option<String>,
+    pub source_title: String,
+    pub description: String,
+    pub preview_image_url: String,
+    pub price_amount: i64,
+    #[graphql(default_with = "\"KES\".to_string()")]
+    pub currency: String,
+    pub grade_id: ID,
+    pub subject_id: ID,
+    /// Omit to keep the currently uploaded private document.
+    pub document_object_key: Option<String>,
+}
+
+impl UpdateLearningResourceInput {
+    pub fn into_cmd(self) -> AppResult<crate::resource::model::UpdateResourceCmd> {
+        Ok(crate::resource::model::UpdateResourceCmd {
+            slug: self.slug,
+            source_title: self.source_title,
+            description: self.description,
+            preview_image_url: self.preview_image_url,
+            price_amount: self.price_amount,
+            currency: self.currency.to_uppercase(),
+            grade_id: parse_id(&self.grade_id)?,
+            subject_id: parse_id(&self.subject_id)?,
+            document_object_key: self.document_object_key,
         })
     }
 }

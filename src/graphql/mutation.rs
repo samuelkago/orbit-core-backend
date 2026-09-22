@@ -74,9 +74,10 @@ impl AuthMutation {
         &self,
         ctx: &Context<'_>,
         resource_id: ID,
+        email: String,
     ) -> Result<PaymentCheckout, ApiError> {
-        let user = require_auth(ctx)?;
-        Ok(services(ctx).payments.initialize_resource(user.id, parse_id(&resource_id)?).await?.into())
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        Ok(services(ctx).payments.initialize_resource(user_id, &email, parse_id(&resource_id)?).await?.into())
     }
 
     /// Verify payment and permanently grant the caller access to the resource.
@@ -84,9 +85,13 @@ impl AuthMutation {
         &self,
         ctx: &Context<'_>,
         reference: String,
+        email: String,
     ) -> Result<ResourcePaymentConfirmation, ApiError> {
-        let user = require_auth(ctx)?;
-        Ok(services(ctx).payments.verify_resource(user.id, &reference).await?.into())
+        let mut confirmation = services(ctx).payments.verify_resource(&reference, Some(&email)).await?;
+        if confirmation.has_access {
+            confirmation.download_url = Some(services(ctx).resources.download_purchase(&reference, &email).await?.url);
+        }
+        Ok(confirmation.into())
     }
 }
 
@@ -143,6 +148,18 @@ pub struct AdminMutation;
 
 #[Object]
 impl AdminMutation {
+    /// [admin] Create a short-lived, single-file S3 upload URL for resource documents.
+    async fn create_resource_upload(
+        &self,
+        ctx: &Context<'_>,
+        file_name: String,
+        content_type: String,
+        size_bytes: i64,
+    ) -> Result<ResourceUpload, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).resources.create_upload(&file_name, &content_type, size_bytes)?.into())
+    }
+
     /// [admin] Create resource metadata. documentObjectKey is stored privately and never returned.
     async fn create_learning_resource(
         &self,
@@ -151,6 +168,18 @@ impl AdminMutation {
     ) -> Result<LearningResource, ApiError> {
         let admin = require_admin(ctx)?;
         let resource = services(ctx).resources.create(admin.id, input.into_cmd()?).await?;
+        Ok(crate::resource::model::ResourceView { resource, has_access: false }.into())
+    }
+
+    /// [admin] Update resource metadata and optionally replace its private document.
+    async fn update_learning_resource(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+        input: UpdateLearningResourceInput,
+    ) -> Result<LearningResource, ApiError> {
+        require_admin(ctx)?;
+        let resource = services(ctx).resources.update(parse_id(&id)?, input.into_cmd()?).await?;
         Ok(crate::resource::model::ResourceView { resource, has_access: false }.into())
     }
 

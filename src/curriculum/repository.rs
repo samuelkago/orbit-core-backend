@@ -12,6 +12,13 @@ pub async fn list_grades<'e>(ex: impl PgExecutor<'e>) -> AppResult<Vec<Grade>> {
     .await?)
 }
 
+pub async fn get_grade<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> AppResult<Option<Grade>> {
+    Ok(sqlx::query_as::<_, Grade>("SELECT id, name, code, level_number, created_at FROM grades WHERE id = $1")
+        .bind(id)
+        .fetch_optional(ex)
+        .await?)
+}
+
 pub async fn list_subjects_for_grade<'e>(ex: impl PgExecutor<'e>, grade_id: Uuid) -> AppResult<Vec<Subject>> {
     Ok(sqlx::query_as::<_, Subject>(
         "SELECT s.id, s.name, s.code, s.description, s.created_at

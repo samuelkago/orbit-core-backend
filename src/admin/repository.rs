@@ -59,7 +59,7 @@ pub async fn payments(
     limit: i64,
     offset: i64,
 ) -> AppResult<Vec<AdminPayment>> {
-    Ok(sqlx::query_as("SELECT p.id,p.user_id,u.email user_email,u.display_name user_name,p.reference,p.amount,p.currency,p.status,p.product_type,p.resource_id,r.source_title resource_title,p.paid_at,p.subscription_ends_at,p.created_at FROM payments p JOIN users u ON u.id=p.user_id LEFT JOIN learning_resources r ON r.id=p.resource_id WHERE ($1::uuid IS NULL OR p.user_id=$1) AND ($2::text IS NULL OR p.reference ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%') AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.product_type=$4) ORDER BY p.created_at DESC LIMIT $5 OFFSET $6").bind(user_id).bind(search).bind(status).bind(product).bind(limit).bind(offset).fetch_all(pool).await?)
+    Ok(sqlx::query_as("SELECT p.id,p.user_id,COALESCE(u.email,p.buyer_email) user_email,u.display_name user_name,p.reference,p.amount,p.currency,p.status,p.product_type,p.resource_id,r.source_title resource_title,p.paid_at,p.subscription_ends_at,p.created_at FROM payments p LEFT JOIN users u ON u.id=p.user_id LEFT JOIN learning_resources r ON r.id=p.resource_id WHERE ($1::uuid IS NULL OR p.user_id=$1) AND ($2::text IS NULL OR p.reference ILIKE '%'||$2||'%' OR COALESCE(u.email,p.buyer_email) ILIKE '%'||$2||'%') AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.product_type=$4) ORDER BY p.created_at DESC LIMIT $5 OFFSET $6").bind(user_id).bind(search).bind(status).bind(product).bind(limit).bind(offset).fetch_all(pool).await?)
 }
 pub async fn payments_count(
     pool: &PgPool,
@@ -68,7 +68,7 @@ pub async fn payments_count(
     status: Option<&str>,
     product: Option<&str>,
 ) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM payments p JOIN users u ON u.id=p.user_id WHERE ($1::uuid IS NULL OR p.user_id=$1) AND ($2::text IS NULL OR p.reference ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%') AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.product_type=$4)").bind(user_id).bind(search).bind(status).bind(product).fetch_one(pool).await?)
+    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM payments p LEFT JOIN users u ON u.id=p.user_id WHERE ($1::uuid IS NULL OR p.user_id=$1) AND ($2::text IS NULL OR p.reference ILIKE '%'||$2||'%' OR COALESCE(u.email,p.buyer_email) ILIKE '%'||$2||'%') AND ($3::text IS NULL OR p.status=$3) AND ($4::text IS NULL OR p.product_type=$4)").bind(user_id).bind(search).bind(status).bind(product).fetch_one(pool).await?)
 }
 
 pub async fn metrics(pool: &PgPool) -> AppResult<AdminMetrics> {

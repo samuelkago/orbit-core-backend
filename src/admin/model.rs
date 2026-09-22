@@ -50,7 +50,7 @@ pub struct StudentAttempt {
 #[derive(Debug, Clone, FromRow)]
 pub struct AdminPayment {
     pub id: Uuid,
-    pub user_id: Uuid,
+    pub user_id: Option<Uuid>,
     pub user_email: String,
     pub user_name: Option<String>,
     pub reference: String,

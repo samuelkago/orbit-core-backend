@@ -5,6 +5,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, FromRow)]
 pub struct LearningResource {
     pub id: Uuid,
+    pub slug: String,
     pub source_title: String,
     pub description: String,
     pub preview_image_url: String,
@@ -28,6 +29,7 @@ pub struct ResourceFilter {
 
 #[derive(Debug, Clone)]
 pub struct CreateResourceCmd {
+    pub slug: Option<String>,
     pub source_title: String,
     pub description: String,
     pub preview_image_url: String,
@@ -39,6 +41,19 @@ pub struct CreateResourceCmd {
     pub publish: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct UpdateResourceCmd {
+    pub slug: Option<String>,
+    pub source_title: String,
+    pub description: String,
+    pub preview_image_url: String,
+    pub price_amount: i64,
+    pub currency: String,
+    pub grade_id: Uuid,
+    pub subject_id: Uuid,
+    pub document_object_key: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct ResourceView {
     pub resource: LearningResource,
@@ -48,5 +63,13 @@ pub struct ResourceView {
 #[derive(Debug)]
 pub struct ResourceDownload {
     pub url: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug)]
+pub struct ResourceUpload {
+    pub upload_url: String,
+    pub object_key: String,
+    pub content_type: String,
     pub expires_at: DateTime<Utc>,
 }
