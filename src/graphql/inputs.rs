@@ -34,6 +34,10 @@ pub struct CreateLearningResourceInput {
     pub currency: String,
     pub grade_id: ID,
     pub subject_id: ID,
+    pub academic_year: i16,
+    /// 0 means all terms; otherwise 1, 2, or 3.
+    pub school_term: i16,
+    pub resource_type: String,
     /// Private RustFS/S3 object key, for example resources/grade-4/fractions.pdf. Never a URL.
     pub document_object_key: String,
     #[graphql(default = false)]
@@ -51,6 +55,9 @@ impl CreateLearningResourceInput {
             currency: self.currency.to_uppercase(),
             grade_id: parse_id(&self.grade_id)?,
             subject_id: parse_id(&self.subject_id)?,
+            academic_year: self.academic_year,
+            school_term: self.school_term,
+            resource_type: self.resource_type,
             document_object_key: self.document_object_key,
             publish: self.publish,
         })
@@ -68,6 +75,9 @@ pub struct UpdateLearningResourceInput {
     pub currency: String,
     pub grade_id: ID,
     pub subject_id: ID,
+    pub academic_year: i16,
+    pub school_term: i16,
+    pub resource_type: String,
     /// Omit to keep the currently uploaded private document.
     pub document_object_key: Option<String>,
 }
@@ -83,6 +93,9 @@ impl UpdateLearningResourceInput {
             currency: self.currency.to_uppercase(),
             grade_id: parse_id(&self.grade_id)?,
             subject_id: parse_id(&self.subject_id)?,
+            academic_year: self.academic_year,
+            school_term: self.school_term,
+            resource_type: self.resource_type,
             document_object_key: self.document_object_key,
         })
     }

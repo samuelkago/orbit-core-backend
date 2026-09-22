@@ -32,6 +32,7 @@ impl ResourceService {
             cmd.price_amount,
             Some(&cmd.document_object_key),
         )?;
+        validate_catalogue(cmd.academic_year, cmd.school_term, &cmd.resource_type)?;
         cmd.slug = Some(normalize_slug(cmd.slug.as_deref().unwrap_or(&cmd.source_title))?);
         repository::insert(&self.pool, admin_id, &cmd).await
     }
@@ -44,6 +45,7 @@ impl ResourceService {
             cmd.price_amount,
             cmd.document_object_key.as_deref(),
         )?;
+        validate_catalogue(cmd.academic_year, cmd.school_term, &cmd.resource_type)?;
         cmd.slug = Some(normalize_slug(cmd.slug.as_deref().unwrap_or(&cmd.source_title))?);
         repository::update(&self.pool, id, &cmd).await?.ok_or(AppError::NotFound("resource"))
     }
@@ -215,4 +217,20 @@ fn normalize_slug(value: &str) -> AppResult<String> {
         return Err(AppError::validation("slug must contain letters or numbers and be at most 160 characters"));
     }
     Ok(slug)
+}
+
+fn validate_catalogue(academic_year: i16, school_term: i16, resource_type: &str) -> AppResult<()> {
+    if !(2000..=2100).contains(&academic_year) {
+        return Err(AppError::validation("academicYear must be between 2000 and 2100"));
+    }
+    if !(0..=3).contains(&school_term) {
+        return Err(AppError::validation("schoolTerm must be 0 (all terms), 1, 2, or 3"));
+    }
+    if !matches!(
+        resource_type,
+        "revision_pack" | "past_paper" | "notes" | "worksheet" | "assessment" | "marking_scheme"
+    ) {
+        return Err(AppError::validation("resourceType is not supported"));
+    }
+    Ok(())
 }

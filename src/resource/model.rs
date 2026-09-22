@@ -13,6 +13,9 @@ pub struct LearningResource {
     pub currency: String,
     pub grade_id: Uuid,
     pub subject_id: Uuid,
+    pub academic_year: i16,
+    pub school_term: i16,
+    pub resource_type: String,
     pub document_object_key: String,
     pub is_published: bool,
     pub created_by: Uuid,
@@ -37,6 +40,9 @@ pub struct CreateResourceCmd {
     pub currency: String,
     pub grade_id: Uuid,
     pub subject_id: Uuid,
+    pub academic_year: i16,
+    pub school_term: i16,
+    pub resource_type: String,
     pub document_object_key: String,
     pub publish: bool,
 }
@@ -51,6 +57,9 @@ pub struct UpdateResourceCmd {
     pub currency: String,
     pub grade_id: Uuid,
     pub subject_id: Uuid,
+    pub academic_year: i16,
+    pub school_term: i16,
+    pub resource_type: String,
     pub document_object_key: Option<String>,
 }
 
