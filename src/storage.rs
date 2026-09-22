@@ -72,13 +72,16 @@ impl ObjectStorage {
         let scope = format!("{date}/{}/s3/aws4_request", self.region);
         let credential = format!("{access_key}/{scope}");
         let signed_headers = if content_type.is_some() { "content-type;host" } else { "host" };
-        let mut query = [
+        let mut query = vec![
             ("X-Amz-Algorithm", "AWS4-HMAC-SHA256".to_string()),
             ("X-Amz-Credential", credential),
             ("X-Amz-Date", amz_date.clone()),
             ("X-Amz-Expires", expires.to_string()),
             ("X-Amz-SignedHeaders", signed_headers.to_string()),
         ];
+        if method == "GET" {
+            query.push(("response-content-disposition", "attachment".to_string()));
+        }
         query.sort_by_key(|(key, _)| *key);
         let canonical_query = query
             .iter()
@@ -141,6 +144,7 @@ mod tests {
         assert!(url.starts_with("http://127.0.0.1:9000/orbit-resources/grade-4/fractions%20pack.pdf?"));
         assert!(url.contains("X-Amz-Signature="));
         assert!(url.contains("X-Amz-Expires=300"));
+        assert!(url.contains("response-content-disposition=attachment"));
         assert!(!url.contains("very-secret"));
     }
 
