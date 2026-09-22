@@ -196,6 +196,33 @@ impl PaymentService {
         Ok(PaymentCheckout { access_code: response.data.access_code, reference, amount, currency })
     }
 
+    /// Find an already completed purchase without creating another Paystack transaction.
+    pub async fn completed_resource_purchase(
+        &self,
+        buyer_email: &str,
+        resource_id: Uuid,
+    ) -> AppResult<Option<ResourcePaymentConfirmation>> {
+        let buyer_email = crate::validation::email(buyer_email)?;
+        let reference: Option<String> = sqlx::query_scalar(
+            "SELECT reference FROM payments
+             WHERE resource_id=$1 AND product_type='learning_resource' AND status='success'
+               AND lower(buyer_email)=lower($2)
+             ORDER BY paid_at DESC NULLS LAST, created_at DESC
+             LIMIT 1",
+        )
+        .bind(resource_id)
+        .bind(buyer_email)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(reference.map(|reference| ResourcePaymentConfirmation {
+            reference,
+            status: "success".into(),
+            resource_id,
+            has_access: true,
+            download_url: None,
+        }))
+    }
+
     pub async fn verify_resource(
         &self,
         reference: &str,

@@ -80,6 +80,23 @@ impl AuthMutation {
         Ok(services(ctx).payments.initialize_resource(user_id, &email, parse_id(&resource_id)?).await?.into())
     }
 
+    /// Check whether this email already owns a resource, without starting another checkout.
+    async fn resource_purchase_access(
+        &self,
+        ctx: &Context<'_>,
+        resource_id: ID,
+        email: String,
+    ) -> Result<Option<ResourcePaymentConfirmation>, ApiError> {
+        let resource_id = parse_id(&resource_id)?;
+        let Some(mut confirmation) = services(ctx).payments.completed_resource_purchase(&email, resource_id).await?
+        else {
+            return Ok(None);
+        };
+        confirmation.download_url =
+            Some(services(ctx).resources.download_purchase(&confirmation.reference, &email).await?.url);
+        Ok(Some(confirmation.into()))
+    }
+
     /// Verify payment and permanently grant the caller access to the resource.
     async fn verify_resource_payment(
         &self,

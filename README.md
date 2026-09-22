@@ -105,7 +105,7 @@ Set a Paystack test secret key on the API (never expose it through `NEXT_PUBLIC_
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_your_key
 PAYSTACK_CALLBACK_URL=http://localhost:7777/payments/paystack/callback
-WEB_APP_URL=http://localhost:3000
+WEB_APP_URL=http://localhost:3001
 ```
 
 The API initializes and verifies all transactions. Orbit Premium currently uses a
