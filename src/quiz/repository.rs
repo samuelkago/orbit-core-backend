@@ -444,6 +444,25 @@ pub async fn answer_counts_between<'e>(
     .await?)
 }
 
+/// Number of quiz attempts completed between `[from, to)`.
+pub async fn completed_quizzes_between<'e>(
+    ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> AppResult<i64> {
+    Ok(sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM quiz_attempts
+         WHERE user_id = $1 AND status = 'submitted'
+           AND submitted_at >= $2 AND submitted_at < $3",
+    )
+    .bind(user_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(ex)
+    .await?)
+}
+
 pub async fn get_quiz_question<'e>(
     ex: impl PgExecutor<'e>,
     quiz_id: Uuid,

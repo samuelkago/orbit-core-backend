@@ -1092,10 +1092,17 @@ pub struct ContinueLearning {
 }
 
 #[derive(SimpleObject)]
+pub struct WeeklyGoal {
+    pub completed: i32,
+    pub target: i32,
+}
+
+#[derive(SimpleObject)]
 pub struct Dashboard {
     pub user: User,
     pub level: LevelProgressView,
     pub streak: Streak,
+    pub weekly_goal: WeeklyGoal,
     pub today: TodayStats,
     pub subjects: Vec<SubjectProgress>,
     pub continue_learning: Option<ContinueLearning>,
@@ -1107,6 +1114,7 @@ impl From<dash::Dashboard> for Dashboard {
             user: User::new(d.user, d.roles),
             level: d.level.into(),
             streak: d.streak.into(),
+            weekly_goal: WeeklyGoal { completed: d.weekly_goal.completed, target: d.weekly_goal.target },
             today: TodayStats {
                 questions_answered: d.today.questions_answered as i32,
                 correct_answers: d.today.correct_answers as i32,

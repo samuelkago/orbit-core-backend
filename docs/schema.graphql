@@ -311,9 +311,15 @@ type Dashboard {
 	user: User!
 	level: LevelProgress!
 	streak: Streak!
+	weeklyGoal: WeeklyGoal!
 	today: TodayStats!
 	subjects: [SubjectProgress!]!
 	continueLearning: ContinueLearning
+}
+
+type WeeklyGoal {
+	completed: Int!
+	target: Int!
 }
 
 """
@@ -935,4 +941,3 @@ schema {
 	query: QueryRoot
 	mutation: MutationRoot
 }
-

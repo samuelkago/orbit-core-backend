@@ -1,7 +1,7 @@
 //! Read-model for the learner home screen. Aggregates data from several domains;
 //! owns no tables of its own.
 
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{Datelike, Duration, NaiveDate, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -38,6 +38,12 @@ pub struct StreakView {
 }
 
 #[derive(Debug, Clone)]
+pub struct WeeklyGoal {
+    pub completed: i32,
+    pub target: i32,
+}
+
+#[derive(Debug, Clone)]
 pub struct ContinueLearning {
     pub quiz: QuizRecord,
     /// Present when the learner has an unfinished attempt to resume.
@@ -50,6 +56,7 @@ pub struct Dashboard {
     pub roles: Vec<String>,
     pub level: LevelProgress,
     pub streak: StreakView,
+    pub weekly_goal: WeeklyGoal,
     pub today: TodayStats,
     pub subjects: Vec<SubjectMastery>,
     pub continue_learning: Option<ContinueLearning>,
@@ -83,16 +90,21 @@ impl DashboardService {
         let today = now.date_naive();
         let day_start = today.and_hms_opt(0, 0, 0).expect("midnight is valid").and_utc();
         let day_end = day_start + Duration::days(1);
+        let week_start = day_start - Duration::days(today.weekday().num_days_from_monday() as i64);
+        let week_end = week_start + Duration::days(7);
 
         let streak_state = learning_repo::get_streak(&self.pool, user_id).await?;
         let (answered, correct) = quiz_repo::answer_counts_between(&self.pool, user_id, day_start, day_end).await?;
         let started = quiz_repo::quizzes_started_on(&self.pool, user_id, today).await?;
+        let completed_this_week =
+            quiz_repo::completed_quizzes_between(&self.pool, user_id, week_start, week_end).await?;
         let subjects = learning_repo::subject_mastery(&self.pool, user_id).await?;
         let continue_learning = self.continue_learning(user_id).await?;
 
         Ok(Dashboard {
             level: level::progress(user.total_xp),
             streak: streak_view(streak_state, today),
+            weekly_goal: WeeklyGoal { completed: completed_this_week.min(i32::MAX as i64) as i32, target: 5 },
             today: TodayStats {
                 questions_answered: answered,
                 correct_answers: correct,
