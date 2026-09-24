@@ -106,7 +106,17 @@ pub async fn publish<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> AppResult<Option<
 
 pub async fn has_access<'e>(ex: impl PgExecutor<'e>, user_id: Uuid, resource_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM resource_entitlements WHERE user_id = $1 AND resource_id = $2)",
+        "SELECT EXISTS (
+            SELECT 1 FROM resource_entitlements WHERE user_id = $1 AND resource_id = $2
+          ) OR EXISTS (
+            SELECT 1
+            FROM users u
+            JOIN learning_resources r ON r.id = $2
+            LEFT JOIN learner_profiles lp ON lp.user_id = u.id
+            WHERE u.id = $1 AND u.premium_expires_at > NOW()
+              AND (u.account_tier = 'premium'
+                OR (u.account_tier = 'quiz_resources' AND lp.grade_id = r.grade_id))
+          )",
     )
     .bind(user_id)
     .bind(resource_id)

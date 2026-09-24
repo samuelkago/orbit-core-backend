@@ -10,8 +10,25 @@ use crate::{
     user::repository as user_repo,
 };
 
-const PREMIUM_AMOUNT: i64 = 19_900;
-const PREMIUM_CURRENCY: &str = "KES";
+const SUBSCRIPTION_CURRENCY: &str = "KES";
+
+fn subscription_details(plan: &str) -> AppResult<(&'static str, &'static str, i64)> {
+    match plan {
+        "quiz" => Ok(("quiz", "quiz_subscription", 19_900)),
+        "quiz_resources" => Ok(("quiz_resources", "quiz_resources_subscription", 29_900)),
+        "premium" => Ok(("premium", "premium_subscription", 59_900)),
+        _ => Err(AppError::validation("plan must be quiz, quiz_resources, or premium")),
+    }
+}
+
+fn tier_for_product(product_type: &str) -> AppResult<&'static str> {
+    match product_type {
+        "quiz_subscription" => Ok("quiz"),
+        "quiz_resources_subscription" => Ok("quiz_resources"),
+        "premium_subscription" => Ok("premium"),
+        _ => Err(AppError::validation("payment is not a subscription")),
+    }
+}
 
 #[derive(Debug)]
 pub struct PaymentCheckout {
@@ -91,22 +108,30 @@ impl PaymentService {
     }
 
     pub async fn initialize_premium(&self, user_id: Uuid) -> AppResult<PaymentCheckout> {
+        self.initialize_subscription(user_id, "quiz").await
+    }
+
+    pub async fn initialize_subscription(&self, user_id: Uuid, plan: &str) -> AppResult<PaymentCheckout> {
         let secret = self.secret()?;
         let user = user_repo::find_by_id(&self.pool, user_id).await?.ok_or(AppError::NotFound("user"))?;
+        let (tier, product_type, amount) = subscription_details(plan)?;
         let reference = format!("orbit-{}-{}", user_id.simple(), Uuid::new_v4().simple());
-        sqlx::query("INSERT INTO payments (user_id, reference, amount, currency) VALUES ($1, $2, $3, $4)")
-            .bind(user_id)
-            .bind(&reference)
-            .bind(PREMIUM_AMOUNT)
-            .bind(PREMIUM_CURRENCY)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "INSERT INTO payments (user_id, reference, amount, currency, product_type) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(user_id)
+        .bind(&reference)
+        .bind(amount)
+        .bind(SUBSCRIPTION_CURRENCY)
+        .bind(product_type)
+        .execute(&self.pool)
+        .await?;
         let body = InitializeRequest {
             email: &user.email,
-            amount: PREMIUM_AMOUNT.to_string(),
-            currency: PREMIUM_CURRENCY,
+            amount: amount.to_string(),
+            currency: SUBSCRIPTION_CURRENCY,
             reference: &reference,
-            metadata: serde_json::json!({"user_id": user_id, "product": "orbit_quiz_monthly", "billing_period": "monthly"}),
+            metadata: serde_json::json!({"user_id": user_id, "product": product_type, "plan": tier, "billing_period": "monthly"}),
             callback_url: &self.callback_url,
         };
         let response = self
@@ -133,8 +158,8 @@ impl PaymentService {
         Ok(PaymentCheckout {
             access_code: response.data.access_code,
             reference,
-            amount: PREMIUM_AMOUNT,
-            currency: PREMIUM_CURRENCY.into(),
+            amount,
+            currency: SUBSCRIPTION_CURRENCY.into(),
         })
     }
 
@@ -313,15 +338,17 @@ impl PaymentService {
 
     pub async fn verify_premium(&self, user_id: Uuid, reference: &str) -> AppResult<PaymentConfirmation> {
         let secret = self.secret()?;
-        let payment: Option<(i64, String, String)> =
-            sqlx::query_as("SELECT amount, currency, status FROM payments WHERE user_id = $1 AND reference = $2")
-                .bind(user_id)
-                .bind(reference)
-                .fetch_optional(&self.pool)
-                .await?;
-        let Some((expected_amount, expected_currency, local_status)) = payment else {
+        let payment: Option<(i64, String, String, String)> = sqlx::query_as(
+            "SELECT amount, currency, status, product_type FROM payments WHERE user_id = $1 AND reference = $2",
+        )
+        .bind(user_id)
+        .bind(reference)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((expected_amount, expected_currency, local_status, product_type)) = payment else {
             return Err(AppError::NotFound("payment"));
         };
+        let account_tier = tier_for_product(&product_type)?;
         if local_status == "success" {
             let expires_at =
                 sqlx::query_scalar("SELECT subscription_ends_at FROM payments WHERE user_id = $1 AND reference = $2")
@@ -333,7 +360,7 @@ impl PaymentService {
             return Ok(PaymentConfirmation {
                 reference: reference.into(),
                 status: "success".into(),
-                account_tier: "premium".into(),
+                account_tier: account_tier.into(),
                 expires_at,
             });
         }
@@ -370,18 +397,19 @@ impl PaymentService {
                 return Ok(PaymentConfirmation {
                     reference: reference.into(),
                     status: "success".into(),
-                    account_tier: "premium".into(),
+                    account_tier: account_tier.into(),
                     expires_at: locked.1,
                 });
             }
             let expires_at: DateTime<Utc> = sqlx::query_scalar(
                 "UPDATE users
-                 SET account_tier = 'premium',
+                 SET account_tier = $2,
                      premium_expires_at = GREATEST(COALESCE(premium_expires_at, NOW()), NOW()) + INTERVAL '1 month'
                  WHERE id = $1
                  RETURNING premium_expires_at",
             )
             .bind(user_id)
+            .bind(account_tier)
             .fetch_one(&mut *tx)
             .await?;
             sqlx::query("UPDATE payments SET status = 'success', paid_at = COALESCE($2::timestamptz, NOW()), provider_response = $3, subscription_starts_at = NOW(), subscription_ends_at = $5 WHERE user_id = $1 AND reference = $4 AND status <> 'success'")
@@ -396,7 +424,7 @@ impl PaymentService {
             return Ok(PaymentConfirmation {
                 reference: reference.into(),
                 status: "success".into(),
-                account_tier: "premium".into(),
+                account_tier: account_tier.into(),
                 expires_at: Some(expires_at),
             });
         }
@@ -416,18 +444,14 @@ impl PaymentService {
     }
 
     pub async fn subscription_status(&self, user_id: Uuid) -> AppResult<SubscriptionStatus> {
-        let expires_at: Option<DateTime<Utc>> =
-            sqlx::query_scalar("SELECT premium_expires_at FROM users WHERE id = $1")
+        let subscription: Option<(String, Option<DateTime<Utc>>)> =
+            sqlx::query_as("SELECT account_tier, premium_expires_at FROM users WHERE id = $1")
                 .bind(user_id)
                 .fetch_optional(&self.pool)
-                .await?
-                .flatten();
+                .await?;
+        let (stored_tier, expires_at) = subscription.unwrap_or_else(|| ("free".into(), None));
         let active = expires_at.is_some_and(|expiry| expiry > Utc::now());
-        Ok(SubscriptionStatus {
-            account_tier: if active { "premium".into() } else { "free".into() },
-            active,
-            expires_at,
-        })
+        Ok(SubscriptionStatus { account_tier: if active { stored_tier } else { "free".into() }, active, expires_at })
     }
 
     /// Verify a transaction located by its unguessable provider reference. Used by

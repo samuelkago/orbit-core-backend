@@ -1,8 +1,70 @@
+type AdminDailyMetric {
+	date: NaiveDate!
+	signups: Int!
+	activeStudents: Int!
+	attempts: Int!
+	revenue: Int!
+}
+
+type AdminDashboard {
+	metrics: AdminMetrics!
+	daily: [AdminDailyMetric!]!
+}
+
+type AdminMetrics {
+	totalStudents: Int!
+	newStudents7D: Int!
+	newStudents30D: Int!
+	activeStudents7D: Int!
+	activeStudents30D: Int!
+	premiumStudents: Int!
+	onboardingCompleted: Int!
+	totalAttempts: Int!
+	completedAttempts: Int!
+	averageScore: Float!
+	questionsAnswered: Int!
+	correctAnswers: Int!
+	successfulPayments: Int!
+	pendingPayments: Int!
+	totalRevenue: Int!
+	subscriptionRevenue: Int!
+	resourceRevenue: Int!
+	grades: Int!
+	subjects: Int!
+	questions: Int!
+	quizzes: Int!
+	resources: Int!
+}
+
 type AdminOption {
 	id: ID!
 	optionText: String!
 	optionOrder: Int!
 	isCorrect: Boolean!
+}
+
+type AdminPayment {
+	id: ID!
+	userId: ID
+	userEmail: String!
+	userName: String
+	reference: String!
+	amount: Int!
+	currency: String!
+	status: String!
+	productType: String!
+	resourceId: ID
+	resourceTitle: String
+	paidAt: DateTime
+	subscriptionEndsAt: DateTime
+	createdAt: DateTime!
+}
+
+type AdminPaymentPage {
+	items: [AdminPayment!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
 }
 
 type AdminQuestion {
@@ -24,6 +86,73 @@ type AdminQuestionPage {
 	totalCount: Int!
 	limit: Int!
 	offset: Int!
+}
+
+type AdminStudent {
+	id: ID!
+	email: String!
+	username: String
+	displayName: String
+	status: String!
+	accountTier: String!
+	premiumExpiresAt: DateTime
+	totalXp: Int!
+	currentLevel: Int!
+	gradeId: ID
+	gradeName: String
+	onboardingCompleted: Boolean!
+	attemptCount: Int!
+	completedAttempts: Int!
+	averageScore: Float!
+	totalPaid: Int!
+	lastActivityAt: DateTime
+	lastLoginAt: DateTime
+	createdAt: DateTime!
+}
+
+type AdminStudentAttempt {
+	id: ID!
+	quizId: ID!
+	quizTitle: String!
+	status: String!
+	percentage: Float!
+	correctAnswers: Int!
+	totalQuestions: Int!
+	earnedXp: Int!
+	timeSpentSeconds: Int!
+	startedAt: DateTime!
+	submittedAt: DateTime
+}
+
+type AdminStudentDetail {
+	student: AdminStudent!
+	subjects: [AdminStudentSubject!]!
+	attempts: [AdminStudentAttempt!]!
+	mastery: [AdminStudentMastery!]!
+	payments: [AdminPayment!]!
+}
+
+type AdminStudentMastery {
+	conceptId: ID!
+	conceptName: String!
+	subjectName: String!
+	masteryScore: Float!
+	attempts: Int!
+	correctAttempts: Int!
+	lastAttemptedAt: DateTime
+}
+
+type AdminStudentPage {
+	items: [AdminStudent!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
+type AdminStudentSubject {
+	id: ID!
+	name: String!
+	code: String!
 }
 
 """
@@ -91,6 +220,10 @@ input CreateGradeInput {
 }
 
 input CreateLearningResourceInput {
+	"""
+	Optional SEO slug. Defaults to a slug generated from the title.
+	"""
+	slug: String
 	sourceTitle: String!
 	description: String!
 	previewImageUrl: String!
@@ -101,6 +234,12 @@ input CreateLearningResourceInput {
 	currency: String! = "KES"
 	gradeId: ID!
 	subjectId: ID!
+	academicYear: Int!
+	"""
+	0 means all terms; otherwise 1, 2, or 3.
+	"""
+	schoolTerm: Int!
+	resourceType: String!
 	"""
 	Private RustFS/S3 object key, for example resources/grade-4/fractions.pdf. Never a URL.
 	"""
@@ -242,6 +381,7 @@ type LearningProfile {
 
 type LearningResource {
 	id: ID!
+	slug: String!
 	sourceTitle: String!
 	description: String!
 	previewImageUrl: String!
@@ -249,10 +389,15 @@ type LearningResource {
 	currency: String!
 	gradeId: ID!
 	subjectId: ID!
+	academicYear: Int!
+	schoolTerm: Int!
+	resourceType: String!
 	isPublished: Boolean!
 	hasAccess: Boolean!
 	createdAt: DateTime!
 	updatedAt: DateTime!
+	grade: Grade!
+	subject: Subject!
 }
 
 type LearningResourcePage {
@@ -327,17 +472,25 @@ type MutationRoot {
 	"""
 	initializePremiumPayment: PaymentCheckout!
 	"""
+	Create a monthly checkout for Quiz, Quiz + Grade Resources, or Premium Content.
+	"""
+	initializeSubscriptionPayment(plan: String!): PaymentCheckout!
+	"""
 	Verify a Paystack transaction before unlocking one month of premium access.
 	"""
 	verifyPremiumPayment(reference: String!): PaymentConfirmation!
 	"""
 	Create a Paystack checkout for one published learning resource.
 	"""
-	initializeResourcePayment(resourceId: ID!): PaymentCheckout!
+	initializeResourcePayment(resourceId: ID!, email: String!): PaymentCheckout!
+	"""
+	Check whether this email already owns a resource, without starting another checkout.
+	"""
+	resourcePurchaseAccess(resourceId: ID!, email: String!): ResourcePaymentConfirmation
 	"""
 	Verify payment and permanently grant the caller access to the resource.
 	"""
-	verifyResourcePayment(reference: String!): ResourcePaymentConfirmation!
+	verifyResourcePayment(reference: String!, email: String!): ResourcePaymentConfirmation!
 	"""
 	Start a quiz, or resume the in-progress attempt for it.
 	"""
@@ -355,9 +508,17 @@ type MutationRoot {
 	"""
 	submitQuiz(attemptId: ID!): QuizResult!
 	"""
+	[admin] Create a short-lived, single-file S3 upload URL for resource documents.
+	"""
+	createResourceUpload(fileName: String!, contentType: String!, sizeBytes: Int!): ResourceUpload!
+	"""
 	[admin] Create resource metadata. documentObjectKey is stored privately and never returned.
 	"""
 	createLearningResource(input: CreateLearningResourceInput!): LearningResource!
+	"""
+	[admin] Update resource metadata and optionally replace its private document.
+	"""
+	updateLearningResource(id: ID!, input: UpdateLearningResourceInput!): LearningResource!
 	"""
 	[admin]
 	"""
@@ -480,12 +641,29 @@ type QueryRoot {
 	"""
 	resources(gradeId: ID, subjectId: ID, limit: Int, offset: Int): [LearningResource!]!
 	resource(id: ID!): LearningResource!
+	resourceBySlug(slug: String!): LearningResource!
 	"""
-	Returns a short-lived signed RustFS URL only when the caller owns this resource.
+	Returns a short-lived signed URL for free resources or resources owned by the caller.
 	"""
 	resourceDownload(id: ID!): ResourceDownload!
 	myDashboard: Dashboard!
 	myMastery: [Mastery!]!
+	"""
+	[admin] Learners with engagement and subscription summaries.
+	"""
+	adminStudents(search: String, status: String, accountTier: String, limit: Int, offset: Int): AdminStudentPage!
+	"""
+	[admin] A complete learner overview excluding credentials and private provider payloads.
+	"""
+	adminStudent(id: ID!): AdminStudentDetail!
+	"""
+	[admin] Payment ledger without access codes or provider response payloads.
+	"""
+	adminPayments(search: String, status: String, productType: String, limit: Int, offset: Int): AdminPaymentPage!
+	"""
+	[admin] Platform KPIs and a 30-day operating trend.
+	"""
+	adminDashboard: AdminDashboard!
 	"""
 	[admin] Paginated resources with a total count for scalable admin tables.
 	"""
@@ -635,6 +813,14 @@ type ResourcePaymentConfirmation {
 	status: String!
 	resourceId: ID!
 	hasAccess: Boolean!
+	downloadUrl: String
+}
+
+type ResourceUpload {
+	uploadUrl: String!
+	objectKey: String!
+	contentType: String!
+	expiresAt: DateTime!
 }
 
 type ReviewOption {
@@ -692,6 +878,24 @@ type Topic {
 	createdAt: DateTime!
 }
 
+input UpdateLearningResourceInput {
+	slug: String
+	sourceTitle: String!
+	description: String!
+	previewImageUrl: String!
+	priceAmount: Int!
+	currency: String! = "KES"
+	gradeId: ID!
+	subjectId: ID!
+	academicYear: Int!
+	schoolTerm: Int!
+	resourceType: String!
+	"""
+	Omit to keep the currently uploaded private document.
+	"""
+	documentObjectKey: String
+}
+
 type User {
 	id: ID!
 	email: String!
@@ -731,3 +935,4 @@ schema {
 	query: QueryRoot
 	mutation: MutationRoot
 }
+

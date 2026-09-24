@@ -26,12 +26,15 @@ async fn main() -> anyhow::Result<()> {
     for (email, first_name, tier, xp, level) in [
         ("free.student@orbit.local", "Maya", "free", 240_i64, 3_i32),
         ("premium.student@orbit.local", "Leo", "premium", 1240_i64, 12_i32),
+        ("kago.samuel.mburu@gmail.com", "Samuel", "premium", 1240_i64, 12_i32),
+        ("samkb254@gmail.com", "Sam", "quiz_resources", 640_i64, 7_i32),
     ] {
         let id: uuid::Uuid = sqlx::query_scalar(
             "INSERT INTO users (email, password_hash, first_name, display_name, account_tier, premium_expires_at, total_xp, current_level)
-             VALUES ($1, $2, $3, $3, $4, CASE WHEN $4 = 'premium' THEN NOW() + INTERVAL '1 month' END, $5, $6)
-             ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash,
-               first_name = EXCLUDED.first_name, display_name = EXCLUDED.display_name,
+             VALUES ($1, $2, $3, $3, $4, CASE WHEN $4 <> 'free' THEN NOW() + INTERVAL '1 month' END, $5, $6)
+             ON CONFLICT (email) DO UPDATE SET
+               first_name = COALESCE(users.first_name, EXCLUDED.first_name),
+               display_name = COALESCE(users.display_name, EXCLUDED.display_name),
                account_tier = EXCLUDED.account_tier, premium_expires_at = EXCLUDED.premium_expires_at,
                total_xp = EXCLUDED.total_xp,
                current_level = EXCLUDED.current_level
@@ -77,5 +80,7 @@ async fn main() -> anyhow::Result<()> {
     println!("Demo learners ready (password: OrbitDemo123!):");
     println!("  free.student@orbit.local      [free]");
     println!("  premium.student@orbit.local   [premium]");
+    println!("  kago.samuel.mburu@gmail.com   [premium]");
+    println!("  samkb254@gmail.com             [quiz + grade resources]");
     Ok(())
 }

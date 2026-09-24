@@ -102,7 +102,7 @@ impl DashboardService {
                     0.0
                 },
                 quizzes_started: started,
-                quizzes_remaining: if user.account_tier == "premium" {
+                quizzes_remaining: if user.account_tier != "free" {
                     -1
                 } else {
                     (self.free_quizzes_per_day - started).max(0)

@@ -3,7 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 const STUDENT_SELECT: &str = "SELECT u.id,u.email,u.username,u.display_name,u.status,
- CASE WHEN u.account_tier='premium' AND u.premium_expires_at>NOW() THEN 'premium' ELSE 'free' END account_tier,
+ CASE WHEN u.account_tier<>'free' AND u.premium_expires_at>NOW() THEN u.account_tier ELSE 'free' END account_tier,
  u.premium_expires_at,u.total_xp,u.current_level,lp.grade_id,g.name grade_name,COALESCE(lp.onboarding_completed,FALSE) onboarding_completed,
  COUNT(DISTINCT qa.id) attempt_count,COUNT(DISTINCT qa.id) FILTER(WHERE qa.status='submitted') completed_attempts,
  COALESCE(AVG(qa.percentage) FILTER(WHERE qa.status='submitted'),0)::float8 average_score,
@@ -20,7 +20,7 @@ pub async fn students(
     limit: i64,
     offset: i64,
 ) -> AppResult<Vec<StudentSummary>> {
-    Ok(sqlx::query_as::<_, StudentSummary>(&format!("{STUDENT_SELECT} WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%') AND ($2::text IS NULL OR u.status=$2) AND ($3::text IS NULL OR (CASE WHEN u.account_tier='premium' AND u.premium_expires_at>NOW() THEN 'premium' ELSE 'free' END)=$3) GROUP BY u.id,lp.grade_id,g.name,lp.onboarding_completed ORDER BY u.created_at DESC LIMIT $4 OFFSET $5"))
+    Ok(sqlx::query_as::<_, StudentSummary>(&format!("{STUDENT_SELECT} WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%') AND ($2::text IS NULL OR u.status=$2) AND ($3::text IS NULL OR (CASE WHEN u.account_tier<>'free' AND u.premium_expires_at>NOW() THEN u.account_tier ELSE 'free' END)=$3) GROUP BY u.id,lp.grade_id,g.name,lp.onboarding_completed ORDER BY u.created_at DESC LIMIT $4 OFFSET $5"))
         .bind(search).bind(status).bind(tier).bind(limit).bind(offset).fetch_all(pool).await?)
 }
 pub async fn students_count(
@@ -29,7 +29,7 @@ pub async fn students_count(
     status: Option<&str>,
     tier: Option<&str>,
 ) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.name='learner' WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%') AND ($2::text IS NULL OR u.status=$2) AND ($3::text IS NULL OR (CASE WHEN u.account_tier='premium' AND u.premium_expires_at>NOW() THEN 'premium' ELSE 'free' END)=$3)")
+    Ok(sqlx::query_scalar("SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.name='learner' WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%') AND ($2::text IS NULL OR u.status=$2) AND ($3::text IS NULL OR (CASE WHEN u.account_tier<>'free' AND u.premium_expires_at>NOW() THEN u.account_tier ELSE 'free' END)=$3)")
         .bind(search).bind(status).bind(tier).fetch_one(pool).await?)
 }
 pub async fn student(pool: &PgPool, id: Uuid) -> AppResult<Option<StudentSummary>> {
@@ -76,11 +76,11 @@ pub async fn metrics(pool: &PgPool) -> AppResult<AdminMetrics> {
  (SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE r.name='learner') total_students,
  (SELECT COUNT(*) FROM users WHERE created_at>=NOW()-INTERVAL '7 days') new_students_7d,(SELECT COUNT(*) FROM users WHERE created_at>=NOW()-INTERVAL '30 days') new_students_30d,
  (SELECT COUNT(DISTINCT user_id) FROM quiz_attempts WHERE started_at>=NOW()-INTERVAL '7 days') active_students_7d,(SELECT COUNT(DISTINCT user_id) FROM quiz_attempts WHERE started_at>=NOW()-INTERVAL '30 days') active_students_30d,
- (SELECT COUNT(*) FROM users WHERE account_tier='premium' AND premium_expires_at>NOW()) premium_students,(SELECT COUNT(*) FROM learner_profiles WHERE onboarding_completed) onboarding_completed,
+ (SELECT COUNT(*) FROM users WHERE account_tier<>'free' AND premium_expires_at>NOW()) premium_students,(SELECT COUNT(*) FROM learner_profiles WHERE onboarding_completed) onboarding_completed,
  (SELECT COUNT(*) FROM quiz_attempts) total_attempts,(SELECT COUNT(*) FROM quiz_attempts WHERE status='submitted') completed_attempts,COALESCE((SELECT AVG(percentage)::float8 FROM quiz_attempts WHERE status='submitted'),0) average_score,
  (SELECT COUNT(*) FROM quiz_answers) questions_answered,(SELECT COUNT(*) FROM quiz_answers WHERE is_correct) correct_answers,
  (SELECT COUNT(*) FROM payments WHERE status='success') successful_payments,(SELECT COUNT(*) FROM payments WHERE status IN ('initialized','pending')) pending_payments,COALESCE((SELECT SUM(amount) FROM payments WHERE status='success'),0)::bigint total_revenue,
- COALESCE((SELECT SUM(amount) FROM payments WHERE status='success' AND product_type='quiz_subscription'),0)::bigint subscription_revenue,COALESCE((SELECT SUM(amount) FROM payments WHERE status='success' AND product_type='learning_resource'),0)::bigint resource_revenue,
+ COALESCE((SELECT SUM(amount) FROM payments WHERE status='success' AND product_type IN ('quiz_subscription','quiz_resources_subscription','premium_subscription')),0)::bigint subscription_revenue,COALESCE((SELECT SUM(amount) FROM payments WHERE status='success' AND product_type='learning_resource'),0)::bigint resource_revenue,
  (SELECT COUNT(*) FROM grades) grades,(SELECT COUNT(*) FROM subjects) subjects,(SELECT COUNT(*) FROM questions) questions,(SELECT COUNT(*) FROM quizzes) quizzes,(SELECT COUNT(*) FROM learning_resources) resources").fetch_one(pool).await?)
 }
 pub async fn daily_metrics(pool: &PgPool) -> AppResult<Vec<DailyMetric>> {

@@ -6,7 +6,7 @@ use crate::{error::AppResult, gamification::level};
 
 const COLS: &str = "id, email, username, password_hash, first_name, last_name, display_name, status,
                     email_verified_at, last_login_at, total_xp, current_level,
-                    CASE WHEN account_tier = 'premium' AND premium_expires_at > NOW() THEN 'premium' ELSE 'free' END AS account_tier,
+                    CASE WHEN account_tier <> 'free' AND premium_expires_at > NOW() THEN account_tier ELSE 'free' END AS account_tier,
                     premium_expires_at, created_at, updated_at";
 
 pub async fn insert_user<'e>(ex: impl PgExecutor<'e>, u: &NewUser) -> AppResult<UserRecord> {

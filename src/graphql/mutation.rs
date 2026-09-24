@@ -59,6 +59,16 @@ impl AuthMutation {
         Ok(services(ctx).payments.initialize_premium(user.id).await?.into())
     }
 
+    /// Create a monthly checkout for Quiz, Quiz + Grade Resources, or Premium Content.
+    async fn initialize_subscription_payment(
+        &self,
+        ctx: &Context<'_>,
+        plan: String,
+    ) -> Result<PaymentCheckout, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).payments.initialize_subscription(user.id, &plan).await?.into())
+    }
+
     /// Verify a Paystack transaction before unlocking one month of premium access.
     async fn verify_premium_payment(
         &self,

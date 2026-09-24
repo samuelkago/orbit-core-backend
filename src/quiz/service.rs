@@ -160,7 +160,7 @@ impl QuizService {
         if quiz.grade_id != profile.grade_id || !profile.subject_ids.contains(&quiz.subject_id) {
             return Err(AppError::Forbidden("this quiz is outside the learner's curriculum".into()));
         }
-        if !quiz.is_free && user.account_tier != "premium" {
+        if !quiz.is_free && user.account_tier == "free" {
             return Err(AppError::Forbidden("this quiz requires a subscription".into()));
         }
         if quiz.question_count == 0 {
@@ -179,7 +179,7 @@ impl QuizService {
             return Ok(existing);
         }
 
-        if user.account_tier != "premium" {
+        if user.account_tier == "free" {
             let today = Utc::now().date_naive();
             let claimed = self.free_quizzes_per_day > 0
                 && repository::claim_quiz_slot(&mut *tx, user_id, today, self.free_quizzes_per_day).await?;
