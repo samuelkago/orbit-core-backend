@@ -59,13 +59,11 @@ pub struct CurriculumQuery;
 #[Object]
 impl CurriculumQuery {
     async fn grades(&self, ctx: &Context<'_>) -> Result<Vec<Grade>, ApiError> {
-        require_auth(ctx)?;
         Ok(services(ctx).curriculum.grades().await?.into_iter().map(Into::into).collect())
     }
 
     /// Subjects offered in a grade.
     async fn subjects(&self, ctx: &Context<'_>, grade_id: ID) -> Result<Vec<Subject>, ApiError> {
-        require_auth(ctx)?;
         let grade_id = parse_id(&grade_id)?;
         Ok(services(ctx).curriculum.subjects(grade_id).await?.into_iter().map(Into::into).collect())
     }
@@ -101,10 +99,50 @@ impl ResourceQuery {
         let filter = ResourceFilter {
             grade_id: grade_id.as_ref().map(parse_id).transpose()?,
             subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            academic_year: None,
+            school_term: None,
+            resource_type: None,
+            search: None,
             is_published: Some(true),
         };
         let (limit, offset) = validation::page(limit, offset, 50, 100);
         Ok(services(ctx).resources.list(user_id, filter, limit, offset).await?.into_iter().map(Into::into).collect())
+    }
+
+    /// Published resources with server-side filters and pagination for the public catalogue.
+    async fn resources_page(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        academic_year: Option<i16>,
+        school_term: Option<i16>,
+        resource_type: Option<String>,
+        search: Option<String>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<LearningResourcePage, ApiError> {
+        let user_id = ctx.data_opt::<crate::auth::AuthUser>().map(|user| user.id);
+        let filter = ResourceFilter {
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            academic_year,
+            school_term,
+            resource_type: resource_type.filter(|value| !value.trim().is_empty()),
+            search: search.map(|value| value.trim().to_string()).filter(|value| !value.is_empty()),
+            is_published: Some(true),
+        };
+        let (limit, offset) = validation::page(limit, offset, 24, 60);
+        let (items, total_count) = tokio::try_join!(
+            services(ctx).resources.list(user_id, filter.clone(), limit, offset),
+            services(ctx).resources.count(filter),
+        )?;
+        Ok(LearningResourcePage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
     }
 
     async fn resource(&self, ctx: &Context<'_>, id: ID) -> Result<LearningResource, ApiError> {
@@ -292,6 +330,10 @@ impl AdminQuery {
         let filter = ResourceFilter {
             grade_id: grade_id.as_ref().map(parse_id).transpose()?,
             subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            academic_year: None,
+            school_term: None,
+            resource_type: None,
+            search: None,
             is_published,
         };
         let (limit, offset) = validation::page(limit, offset, 20, 100);
@@ -321,6 +363,10 @@ impl AdminQuery {
         let filter = ResourceFilter {
             grade_id: grade_id.as_ref().map(parse_id).transpose()?,
             subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+            academic_year: None,
+            school_term: None,
+            resource_type: None,
+            search: None,
             is_published,
         };
         let (limit, offset) = validation::page(limit, offset, 50, 200);

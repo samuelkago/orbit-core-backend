@@ -70,11 +70,18 @@ pub async fn list<'e>(
     Ok(sqlx::query_as::<_, LearningResource>(&format!(
         "SELECT {COLUMNS} FROM learning_resources
          WHERE ($1::uuid IS NULL OR grade_id = $1) AND ($2::uuid IS NULL OR subject_id = $2)
-           AND ($3::boolean IS NULL OR is_published = $3)
-         ORDER BY created_at DESC LIMIT $4 OFFSET $5"
+           AND ($3::smallint IS NULL OR academic_year = $3) AND ($4::smallint IS NULL OR school_term = $4)
+           AND ($5::text IS NULL OR resource_type = $5)
+           AND ($6::text IS NULL OR source_title ILIKE '%' || $6 || '%' OR description ILIKE '%' || $6 || '%')
+           AND ($7::boolean IS NULL OR is_published = $7)
+         ORDER BY academic_year DESC, created_at DESC LIMIT $8 OFFSET $9"
     ))
     .bind(filter.grade_id)
     .bind(filter.subject_id)
+    .bind(filter.academic_year)
+    .bind(filter.school_term)
+    .bind(filter.resource_type)
+    .bind(filter.search)
     .bind(filter.is_published)
     .bind(limit)
     .bind(offset)
@@ -86,10 +93,17 @@ pub async fn count<'e>(ex: impl PgExecutor<'e>, filter: ResourceFilter) -> AppRe
     Ok(sqlx::query_scalar(
         "SELECT COUNT(*) FROM learning_resources
          WHERE ($1::uuid IS NULL OR grade_id = $1) AND ($2::uuid IS NULL OR subject_id = $2)
-           AND ($3::boolean IS NULL OR is_published = $3)",
+           AND ($3::smallint IS NULL OR academic_year = $3) AND ($4::smallint IS NULL OR school_term = $4)
+           AND ($5::text IS NULL OR resource_type = $5)
+           AND ($6::text IS NULL OR source_title ILIKE '%' || $6 || '%' OR description ILIKE '%' || $6 || '%')
+           AND ($7::boolean IS NULL OR is_published = $7)",
     )
     .bind(filter.grade_id)
     .bind(filter.subject_id)
+    .bind(filter.academic_year)
+    .bind(filter.school_term)
+    .bind(filter.resource_type)
+    .bind(filter.search)
     .bind(filter.is_published)
     .fetch_one(ex)
     .await?)

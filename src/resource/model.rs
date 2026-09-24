@@ -27,6 +27,10 @@ pub struct LearningResource {
 pub struct ResourceFilter {
     pub grade_id: Option<Uuid>,
     pub subject_id: Option<Uuid>,
+    pub academic_year: Option<i16>,
+    pub school_term: Option<i16>,
+    pub resource_type: Option<String>,
+    pub search: Option<String>,
     pub is_published: Option<bool>,
 }
 
