@@ -16,5 +16,6 @@ pub async fn connect(database_url: &str, max_connections: u32) -> Result<PgPool>
 
 /// Migrations are embedded in the binary at compile time from ./migrations.
 pub async fn migrate(pool: &PgPool) -> Result<()> {
+    // Migrations are embedded at compile time so deployments do not require sqlx-cli.
     sqlx::migrate!("./migrations").run(pool).await.context("failed to run database migrations")
 }
