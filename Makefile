@@ -3,10 +3,15 @@
 DATABASE_URL ?= postgres://learnquest:learnquest@localhost:5432/learnquest
 export DATABASE_URL
 
-.PHONY: help db-check migrate run build test lint fmt schema seed seed-generate demo-users demo-seed smoke
+MAKEFILE_PATH := $(abspath $(firstword $(MAKEFILE_LIST)))
+REPO_ROOT := $(abspath $(dir $(MAKEFILE_PATH))/..)
+PRODUCTION_ENV := $(REPO_ROOT)/.env.production
+PRODUCTION_COMPOSE := $(REPO_ROOT)/compose.api.production.yaml
+
+.PHONY: help db-check migrate run build test lint fmt schema seed seed-generate demo-users demo-seed smoke deploy logs
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' "$(MAKEFILE_PATH)" | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
 db-check: ## Verify the local PostgreSQL database is reachable
 	pg_isready -d "$(DATABASE_URL)"
@@ -45,3 +50,9 @@ demo-seed: seed ## Alias for the complete Rust demo seed
 
 smoke: ## End-to-end check against a running server (needs curl + jq + seed)
 	./scripts/smoke.sh
+
+deploy: ## Build and start the production API container
+	docker compose --env-file "$(PRODUCTION_ENV)" -f "$(PRODUCTION_COMPOSE)" up -d --build
+
+logs: ## Follow the production API container logs (Ctrl+C to stop)
+	docker compose --env-file "$(PRODUCTION_ENV)" -f "$(PRODUCTION_COMPOSE)" logs --follow --tail=200 api
