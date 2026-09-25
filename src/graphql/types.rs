@@ -37,7 +37,7 @@ use crate::{
             LeaderboardEntry as DomainLeaderboardEntry, LeaderboardPeriod as DomainLeaderboardPeriod,
             LearningProfile as DomainLearningProfile, UserRecord,
         },
-        service::AuthResult,
+        service::{AdminOtpChallenge as DomainAdminOtpChallenge, AuthResult},
     },
 };
 
@@ -512,6 +512,19 @@ pub struct AuthPayload {
     /// Access token lifetime in seconds.
     pub expires_in: i64,
     pub user: User,
+}
+
+#[derive(SimpleObject)]
+pub struct AdminOtpChallenge {
+    pub challenge_id: ID,
+    pub expires_in: i32,
+    pub masked_email: String,
+}
+
+impl From<DomainAdminOtpChallenge> for AdminOtpChallenge {
+    fn from(value: DomainAdminOtpChallenge) -> Self {
+        Self { challenge_id: value.challenge_id.into(), expires_in: value.expires_in, masked_email: value.masked_email }
+    }
 }
 
 #[derive(SimpleObject)]

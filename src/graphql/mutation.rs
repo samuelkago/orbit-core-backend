@@ -25,6 +25,22 @@ impl AuthMutation {
         Ok(services(ctx).users.login(&input.email, &input.password).await?.into())
     }
 
+    /// Validate administrator credentials and email a short-lived, single-use OTP.
+    async fn admin_login(&self, ctx: &Context<'_>, input: LoginInput) -> Result<AdminOtpChallenge, ApiError> {
+        let metadata = ctx.data_unchecked::<crate::auth::RequestMetadata>().clone();
+        Ok(services(ctx).users.begin_admin_login(&input.email, &input.password, metadata).await?.into())
+    }
+
+    /// Complete administrator MFA and issue session tokens only after OTP verification.
+    async fn verify_admin_otp(
+        &self,
+        ctx: &Context<'_>,
+        challenge_id: ID,
+        code: String,
+    ) -> Result<AuthPayload, ApiError> {
+        Ok(services(ctx).users.verify_admin_otp(parse_id(&challenge_id)?, &code).await?.into())
+    }
+
     /// Verify a Google Identity Services ID token and issue Orbit session tokens.
     async fn google_auth(&self, ctx: &Context<'_>, id_token: String) -> Result<AuthPayload, ApiError> {
         Ok(services(ctx).users.google_auth(&id_token).await?.into())

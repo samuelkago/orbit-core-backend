@@ -96,6 +96,18 @@ sending locally. Delivery failures are logged and do not roll back a successfull
 created account. The stable user-based idempotency key prevents duplicate welcome
 messages when a delivery is retried.
 
+## Admin email verification
+
+The admin panel uses `adminLogin` followed by `verifyAdminOtp`; the API does not issue
+an admin session until the second step succeeds. Ferry must be configured for admin
+login and must contain the `orbit-admin-otp` template. Each six-digit code expires
+after 10 minutes, is single-use, permits at most five verification attempts, and
+replaces any previous outstanding code. An admin can request at most five codes in a
+15-minute window. The template receives `otp_code`, `expiry_minutes`, `request_time`,
+`request_ip`, and `request_device`.
+
+Normal learner login remains a single-step flow.
+
 ## Google sign-in
 
 Create a Google OAuth client with application type **Web application**, then set the

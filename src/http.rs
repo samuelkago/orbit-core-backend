@@ -22,7 +22,7 @@ use tower_http::{
 };
 
 use crate::{
-    auth::{AuthUser, JwtService, TokenKind},
+    auth::{AuthUser, JwtService, RequestMetadata, TokenKind},
     config::Config,
     graphql::AppSchema,
     payment::service::PaymentService,
@@ -149,10 +149,30 @@ fn authenticate(headers: &HeaderMap, jwt: &JwtService) -> Option<AuthUser> {
 
 async fn graphql_handler(State(state): State<AppState>, headers: HeaderMap, req: GraphQLRequest) -> GraphQLResponse {
     let mut request = req.into_inner();
+    request = request.data(request_metadata(&headers));
     if let Some(user) = authenticate(&headers, &state.jwt) {
         request = request.data(user);
     }
     state.schema.execute(request).await.into()
+}
+
+fn request_metadata(headers: &HeaderMap) -> RequestMetadata {
+    let ip = headers
+        .get("cf-connecting-ip")
+        .or_else(|| headers.get("x-real-ip"))
+        .or_else(|| headers.get("x-forwarded-for"))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("Unavailable");
+    let device = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("Unavailable");
+    RequestMetadata { ip: ip.chars().take(64).collect(), device: device.chars().take(240).collect() }
 }
 
 async fn playground(State(state): State<AppState>) -> impl IntoResponse {

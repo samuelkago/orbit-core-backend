@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use chrono::{DateTime, Duration, Utc};
+use rand::Rng;
 use sqlx::PgPool;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
@@ -10,12 +12,12 @@ use super::{
 };
 use crate::{
     auth::{
-        context::{ROLE_ADMIN, ROLE_LEARNER},
+        context::{RequestMetadata, ROLE_ADMIN, ROLE_LEARNER},
         google::GoogleTokenVerifier,
         jwt::{JwtService, TokenKind, TokenPair},
         password,
     },
-    email::EmailService,
+    email::{AdminOtpEmail, EmailService},
     error::{AppError, AppResult},
     validation,
 };
@@ -26,6 +28,12 @@ pub struct AuthResult {
     pub tokens: TokenPair,
     pub user: UserRecord,
     pub roles: Vec<String>,
+}
+
+pub struct AdminOtpChallenge {
+    pub challenge_id: Uuid,
+    pub expires_in: i32,
+    pub masked_email: String,
 }
 
 #[derive(Clone)]
@@ -105,6 +113,119 @@ impl UserService {
         repository::touch_last_login(&self.pool, user.id).await?;
         let roles = repository::roles_for_user(&self.pool, user.id).await?;
         let tokens = self.jwt.issue_pair(user.id, &roles)?;
+        Ok(AuthResult { tokens, user, roles })
+    }
+
+    pub async fn begin_admin_login(
+        &self,
+        email: &str,
+        password_plain: &str,
+        metadata: RequestMetadata,
+    ) -> AppResult<AdminOtpChallenge> {
+        let authenticated = self.login(email, password_plain).await?;
+        if !authenticated.roles.iter().any(|role| role == ROLE_ADMIN) {
+            return Err(AppError::Forbidden("admin role required".into()));
+        }
+
+        const EXPIRY_MINUTES: i64 = 10;
+        const MAX_REQUESTS_PER_15_MINUTES: i64 = 5;
+        let recent_requests: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM admin_otp_challenges
+             WHERE user_id=$1 AND created_at > NOW() - INTERVAL '15 minutes'",
+        )
+        .bind(authenticated.user.id)
+        .fetch_one(&self.pool)
+        .await?;
+        if recent_requests >= MAX_REQUESTS_PER_15_MINUTES {
+            return Err(AppError::LimitReached("too many verification codes requested; try again later".into()));
+        }
+
+        // A newly requested code replaces every older outstanding code for this admin.
+        sqlx::query(
+            "UPDATE admin_otp_challenges SET consumed_at=NOW()
+             WHERE user_id=$1 AND consumed_at IS NULL",
+        )
+        .bind(authenticated.user.id)
+        .execute(&self.pool)
+        .await?;
+
+        let challenge_id = Uuid::new_v4();
+        let otp_code = format!("{:06}", rand::rng().random_range(0..1_000_000_u32));
+        let code_hash = password::hash_password(otp_code.clone()).await?;
+        let expires_at = Utc::now() + Duration::minutes(EXPIRY_MINUTES);
+        sqlx::query("INSERT INTO admin_otp_challenges (id,user_id,code_hash,expires_at) VALUES ($1,$2,$3,$4)")
+            .bind(challenge_id)
+            .bind(authenticated.user.id)
+            .bind(code_hash)
+            .bind(expires_at)
+            .execute(&self.pool)
+            .await?;
+
+        let delivery = self
+            .email
+            .send_admin_otp(&AdminOtpEmail {
+                to: authenticated.user.email.clone(),
+                otp_code,
+                expiry_minutes: EXPIRY_MINUTES.to_string(),
+                request_time: Utc::now().to_rfc3339(),
+                request_ip: metadata.ip,
+                request_device: metadata.device,
+                challenge_id,
+            })
+            .await;
+        if let Err(error) = delivery {
+            // Do not count an undelivered code against the request limit.
+            sqlx::query("DELETE FROM admin_otp_challenges WHERE id=$1").bind(challenge_id).execute(&self.pool).await?;
+            return Err(error);
+        }
+
+        Ok(AdminOtpChallenge {
+            challenge_id,
+            expires_in: (EXPIRY_MINUTES * 60) as i32,
+            masked_email: mask_email(&authenticated.user.email),
+        })
+    }
+
+    pub async fn verify_admin_otp(&self, challenge_id: Uuid, code: &str) -> AppResult<AuthResult> {
+        if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(AppError::Unauthenticated("invalid or expired verification code".into()));
+        }
+        let mut tx = self.pool.begin().await?;
+        let challenge: Option<(Uuid, String, DateTime<Utc>, i16, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT user_id,code_hash,expires_at,attempts,consumed_at
+             FROM admin_otp_challenges WHERE id=$1 FOR UPDATE",
+        )
+        .bind(challenge_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((user_id, code_hash, expires_at, attempts, consumed_at)) = challenge else {
+            return Err(AppError::Unauthenticated("invalid or expired verification code".into()));
+        };
+        if consumed_at.is_some() || expires_at <= Utc::now() || attempts >= 5 {
+            return Err(AppError::Unauthenticated("invalid or expired verification code".into()));
+        }
+        let valid = password::verify_password(code.to_string(), code_hash).await?;
+        if !valid {
+            sqlx::query("UPDATE admin_otp_challenges SET attempts=attempts+1 WHERE id=$1")
+                .bind(challenge_id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Err(AppError::Unauthenticated("invalid or expired verification code".into()));
+        }
+        sqlx::query("UPDATE admin_otp_challenges SET consumed_at=NOW() WHERE id=$1")
+            .bind(challenge_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+
+        let user = repository::find_by_id(&self.pool, user_id).await?.ok_or(AppError::NotFound("user"))?;
+        let roles = repository::roles_for_user(&self.pool, user_id).await?;
+        if !roles.iter().any(|role| role == ROLE_ADMIN) {
+            return Err(AppError::Forbidden("admin role required".into()));
+        }
+        repository::touch_last_login(&self.pool, user_id).await?;
+        let tokens = self.jwt.issue_pair(user_id, &roles)?;
         Ok(AuthResult { tokens, user, roles })
     }
 
@@ -293,6 +414,12 @@ fn derive_display_name(
     } else {
         email.split('@').next().unwrap_or("Learner").to_string()
     }
+}
+
+fn mask_email(email: &str) -> String {
+    let Some((local, domain)) = email.split_once('@') else { return "***".into() };
+    let first = local.chars().next().unwrap_or('*');
+    format!("{first}***@{domain}")
 }
 
 #[cfg(test)]

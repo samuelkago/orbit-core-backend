@@ -8,6 +8,12 @@ use crate::error::{AppError, AppResult};
 pub const ROLE_LEARNER: &str = "learner";
 pub const ROLE_ADMIN: &str = "admin";
 
+#[derive(Debug, Clone)]
+pub struct RequestMetadata {
+    pub ip: String,
+    pub device: String,
+}
+
 /// Inserted into the GraphQL request data by the HTTP layer when a valid
 /// access token is presented. Absent for anonymous requests.
 #[derive(Debug, Clone)]
