@@ -18,7 +18,7 @@ pub struct Config {
     pub paystack_secret_key: Option<String>,
     pub paystack_callback_url: String,
     pub web_app_url: String,
-    pub ferry_api_base_url: Option<String>,
+    pub ferry_api_url: Option<String>,
     pub ferry_api_key: Option<String>,
     pub ferry_from_email: String,
 
@@ -51,10 +51,10 @@ impl Config {
         if jwt_secret.len() < 32 {
             bail!("JWT_SECRET must be at least 32 characters (try: openssl rand -hex 32)");
         }
-        let ferry_api_base_url = optional("FERRY_API_BASE_URL");
+        let ferry_api_url = optional("FERRY_API_URL");
         let ferry_api_key = optional("FERRY_API_KEY");
-        if ferry_api_base_url.is_some() != ferry_api_key.is_some() {
-            bail!("FERRY_API_BASE_URL and FERRY_API_KEY must be configured together");
+        if ferry_api_url.is_some() != ferry_api_key.is_some() {
+            bail!("FERRY_API_URL and FERRY_API_KEY must be configured together");
         }
 
         Ok(Self {
@@ -70,7 +70,7 @@ impl Config {
             paystack_callback_url: env::var("PAYSTACK_CALLBACK_URL")
                 .unwrap_or_else(|_| "http://localhost:7777/payments/paystack/callback".to_string()),
             web_app_url: env::var("WEB_APP_URL").unwrap_or_else(|_| "http://localhost:3000".to_string()),
-            ferry_api_base_url,
+            ferry_api_url,
             ferry_api_key,
             ferry_from_email: env::var("FERRY_FROM_EMAIL").unwrap_or_else(|_| "orbit@avaberg.co.ke".to_string()),
 

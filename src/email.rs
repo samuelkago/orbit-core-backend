@@ -34,12 +34,8 @@ struct WelcomeData<'a> {
 }
 
 impl EmailService {
-    pub fn new(base_url: Option<String>, api_key: Option<String>, from: String) -> Self {
-        let config = base_url.zip(api_key).map(|(base_url, api_key)| FerryConfig {
-            endpoint: format!("{}/api/ferry/v1/emails", base_url.trim_end_matches('/')),
-            api_key,
-            from,
-        });
+    pub fn new(api_url: Option<String>, api_key: Option<String>, from: String) -> Self {
+        let config = api_url.zip(api_key).map(|(api_url, api_key)| FerryConfig { endpoint: api_url, api_key, from });
         let client =
             Client::builder().timeout(Duration::from_secs(10)).build().expect("reqwest client configuration is valid");
         Self { client, config }

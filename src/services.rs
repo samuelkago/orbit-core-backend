@@ -38,11 +38,7 @@ impl Services {
                 pool.clone(),
                 jwt,
                 cfg.google_client_id.clone(),
-                EmailService::new(
-                    cfg.ferry_api_base_url.clone(),
-                    cfg.ferry_api_key.clone(),
-                    cfg.ferry_from_email.clone(),
-                ),
+                EmailService::new(cfg.ferry_api_url.clone(), cfg.ferry_api_key.clone(), cfg.ferry_from_email.clone()),
             ),
             curriculum: CurriculumService::new(pool.clone()),
             questions: QuestionService::new(pool.clone()),
