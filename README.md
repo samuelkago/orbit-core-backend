@@ -82,13 +82,13 @@ to that profile; client-provided filters cannot broaden a learner's curriculum a
 
 ## Welcome emails
 
-Configure Ferry on the API to send the `welcome` template after password or first-time
+Configure Ferry on the API to send the `orbit-welcome-email-v1` template after password or first-time
 Google registration:
 
 ```bash
 FERRY_API_BASE_URL=https://your-ferry-host.example
 FERRY_API_KEY=your-ferry-api-key
-FERRY_FROM_EMAIL=ferry@avaberg.co.ke
+FERRY_FROM_EMAIL=orbit@avaberg.co.ke
 ```
 
 Both the base URL and API key must be set together. Leave both blank to disable email

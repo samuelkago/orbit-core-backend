@@ -30,7 +30,7 @@ struct FerryEmail<'a> {
 
 #[derive(Serialize)]
 struct WelcomeData<'a> {
-    name: &'a str,
+    first_name: &'a str,
 }
 
 impl EmailService {
@@ -50,8 +50,8 @@ impl EmailService {
         let payload = FerryEmail {
             from: &config.from,
             to,
-            template_slug: "welcome",
-            data: WelcomeData { name },
+            template_slug: "orbit-welcome-email-v1",
+            data: WelcomeData { first_name: name },
             idempotency_key: format!("orbit-welcome-{user_id}"),
         };
         self.client

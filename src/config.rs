@@ -72,7 +72,7 @@ impl Config {
             web_app_url: env::var("WEB_APP_URL").unwrap_or_else(|_| "http://localhost:3000".to_string()),
             ferry_api_base_url,
             ferry_api_key,
-            ferry_from_email: env::var("FERRY_FROM_EMAIL").unwrap_or_else(|_| "ferry@avaberg.co.ke".to_string()),
+            ferry_from_email: env::var("FERRY_FROM_EMAIL").unwrap_or_else(|_| "orbit@avaberg.co.ke".to_string()),
 
             cors_allowed_origins: env::var("CORS_ALLOWED_ORIGINS")
                 .unwrap_or_else(|_| "http://localhost:3000".to_string())
