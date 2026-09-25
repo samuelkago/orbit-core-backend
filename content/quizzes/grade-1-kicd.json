@@ -1,0 +1,1745 @@
+{
+  "schema_version": 1,
+  "release": {
+    "key": "grade-1-kicd-foundations-v1",
+    "grade_code": "G1",
+    "authority": "Kenya Institute of Curriculum Development",
+    "catalogue_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+    "source_revision": "Lower Primary revised designs (2024 source set)",
+    "accessed_at": "2026-09-25",
+    "copyright_note": "Original Orbit questions aligned to official KICD curriculum designs; not KICD-approved.",
+    "publication_status": "content_review"
+  },
+  "defaults": {
+    "question_type": "multiple_choice",
+    "points": 10,
+    "estimated_time_seconds": 45,
+    "quiz_time_limit_seconds": 600,
+    "pass_percentage": 60,
+    "is_free": true
+  },
+  "quizzes": [
+    {
+      "key": "g1-creative-act-foundations-01",
+      "subject_code": "CREATIVE_ACT",
+      "subject_name": "Creative Activities",
+      "title": "Grade 1 Creative Activities: Foundations",
+      "description": "Art, music and movement activities aligned to the Grade 1 Creative Activities design.",
+      "source": {
+        "document_title": "Creative Activities, IL G1-3 - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Creative Activities teacher review"
+        ]
+      },
+      "questions": [
+        {
+          "key": "line-types",
+          "strand": "Creating and Performing",
+          "sub_strand": "Drawing and Colouring",
+          "learning_outcome": "Recognise and use lines when making pictures.",
+          "concept": "Types of lines",
+          "difficulty": "easy",
+          "question": "Which line looks like a wave?",
+          "options": [
+            "A curved line",
+            "A straight line",
+            "A dotted line",
+            "A zigzag line"
+          ],
+          "correct_index": 0,
+          "explanation": "A curved line bends smoothly like a wave."
+        },
+        {
+          "key": "primary-colours",
+          "strand": "Creating and Performing",
+          "sub_strand": "Colour",
+          "learning_outcome": "Identify familiar colours in artworks and the environment.",
+          "concept": "Primary colours",
+          "difficulty": "easy",
+          "question": "Which one is a colour?",
+          "options": [
+            "Circle",
+            "Red",
+            "Loud",
+            "Jump"
+          ],
+          "correct_index": 1,
+          "explanation": "Red is a colour; the other choices name a shape, sound quality, and action."
+        },
+        {
+          "key": "shape-circle",
+          "strand": "Creating and Performing",
+          "sub_strand": "Shape and Form",
+          "learning_outcome": "Identify basic shapes used in creative work.",
+          "concept": "Basic shapes",
+          "difficulty": "easy",
+          "question": "Which shape has no corners?",
+          "options": [
+            "Triangle",
+            "Square",
+            "Rectangle",
+            "Circle"
+          ],
+          "correct_index": 3,
+          "explanation": "A circle is round and has no corners."
+        },
+        {
+          "key": "repeat-pattern",
+          "strand": "Creating and Performing",
+          "sub_strand": "Pattern Making",
+          "learning_outcome": "Create and continue simple visual patterns.",
+          "concept": "Repeating patterns",
+          "difficulty": "easy",
+          "question": "What comes next: red, blue, red, blue, ___?",
+          "options": [
+            "Green",
+            "Blue",
+            "Red",
+            "Yellow"
+          ],
+          "correct_index": 2,
+          "explanation": "The pattern repeats red then blue, so red comes next."
+        },
+        {
+          "key": "steady-beat",
+          "strand": "Creating and Performing",
+          "sub_strand": "Music",
+          "learning_outcome": "Keep a steady beat while singing or moving.",
+          "concept": "Beat",
+          "difficulty": "easy",
+          "question": "Which action can help you keep a steady beat?",
+          "options": [
+            "Clapping evenly",
+            "Closing a book",
+            "Sleeping",
+            "Whispering once"
+          ],
+          "correct_index": 0,
+          "explanation": "Clapping evenly follows a regular beat."
+        },
+        {
+          "key": "fast-slow",
+          "strand": "Creating and Performing",
+          "sub_strand": "Music",
+          "learning_outcome": "Distinguish fast and slow movement or music.",
+          "concept": "Tempo",
+          "difficulty": "easy",
+          "question": "A lullaby is usually sung in which way?",
+          "options": [
+            "Very fast",
+            "Slowly",
+            "As a shout",
+            "Without any sound"
+          ],
+          "correct_index": 1,
+          "explanation": "A lullaby is commonly gentle and slow."
+        },
+        {
+          "key": "body-movement",
+          "strand": "Creating and Performing",
+          "sub_strand": "Movement",
+          "learning_outcome": "Use body movements safely to express ideas.",
+          "concept": "Movement",
+          "difficulty": "easy",
+          "question": "Which is a body movement?",
+          "options": [
+            "Bending",
+            "Painting",
+            "Reading",
+            "Counting"
+          ],
+          "correct_index": 0,
+          "explanation": "Bending is a movement made with the body."
+        },
+        {
+          "key": "safe-space",
+          "strand": "Creating and Performing",
+          "sub_strand": "Movement Safety",
+          "learning_outcome": "Observe safety during creative movement.",
+          "concept": "Safe movement",
+          "difficulty": "easy",
+          "question": "What should you do before stretching your arms in a group?",
+          "options": [
+            "Check that there is space",
+            "Push the nearest learner",
+            "Close your eyes",
+            "Run as fast as possible"
+          ],
+          "correct_index": 0,
+          "explanation": "Checking the space helps prevent bumping into others."
+        },
+        {
+          "key": "local-material",
+          "strand": "Creating and Performing",
+          "sub_strand": "Modelling",
+          "learning_outcome": "Use safe locally available materials in creative work.",
+          "concept": "Creative materials",
+          "difficulty": "easy",
+          "question": "Which material can be used safely to model a small pot?",
+          "options": [
+            "Soft clay",
+            "Broken glass",
+            "A sharp razor",
+            "Hot charcoal"
+          ],
+          "correct_index": 0,
+          "explanation": "Soft clay can be shaped safely with guidance."
+        },
+        {
+          "key": "appreciation",
+          "strand": "Appreciating",
+          "sub_strand": "Displaying Work",
+          "learning_outcome": "Show respect for own and others’ creative work.",
+          "concept": "Art appreciation",
+          "difficulty": "easy",
+          "question": "What is a kind response to a classmate’s drawing?",
+          "options": [
+            "Tear it",
+            "Laugh at it",
+            "Say what you like about it",
+            "Hide it"
+          ],
+          "correct_index": 2,
+          "explanation": "Naming something you like shows respectful appreciation."
+        }
+      ]
+    },
+    {
+      "key": "g1-eng-foundations-01",
+      "subject_code": "ENG",
+      "subject_name": "English Activities",
+      "title": "Grade 1 English Activities: Foundations",
+      "description": "Listening, speaking, reading, language use and writing aligned to the revised Grade 1 English design.",
+      "source": {
+        "document_title": "Grade 1-3 English Activities - Revised Sept.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Early Years English teacher review"
+        ]
+      },
+      "questions": [
+        {
+          "key": "greeting-morning",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Pronunciation and Vocabulary",
+          "learning_outcome": "Use appropriate greetings in familiar contexts.",
+          "concept": "Greetings",
+          "difficulty": "easy",
+          "question": "What should you say when you meet your teacher in the morning?",
+          "options": [
+            "Good morning",
+            "Good night",
+            "Goodbye",
+            "See you tomorrow"
+          ],
+          "correct_index": 0,
+          "explanation": "“Good morning” is the appropriate morning greeting."
+        },
+        {
+          "key": "initial-sound-sun",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Pronunciation and Vocabulary",
+          "learning_outcome": "Recognise initial sounds in familiar words.",
+          "concept": "Initial sounds",
+          "difficulty": "easy",
+          "question": "Which word begins with the same sound as sun?",
+          "options": [
+            "Sock",
+            "Ball",
+            "Cat",
+            "Fish"
+          ],
+          "correct_index": 0,
+          "explanation": "Sun and sock both begin with the /s/ sound."
+        },
+        {
+          "key": "rhyming-cat",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Pronunciation and Vocabulary",
+          "learning_outcome": "Recognise rhyming words in oral language.",
+          "concept": "Rhyming words",
+          "difficulty": "easy",
+          "question": "Which word rhymes with cat?",
+          "options": [
+            "Cup",
+            "Hat",
+            "Dog",
+            "Hen"
+          ],
+          "correct_index": 1,
+          "explanation": "Cat and hat end with the same sound."
+        },
+        {
+          "key": "reading-direction",
+          "strand": "Reading",
+          "sub_strand": "Pre-reading",
+          "learning_outcome": "Demonstrate left-to-right direction when reading English print.",
+          "concept": "Print direction",
+          "difficulty": "easy",
+          "question": "Where do we start reading an English sentence?",
+          "options": [
+            "At the right end",
+            "In the middle",
+            "At the left",
+            "At the bottom"
+          ],
+          "correct_index": 2,
+          "explanation": "English sentences are read from left to right."
+        },
+        {
+          "key": "word-picture-dog",
+          "strand": "Reading",
+          "sub_strand": "Word Reading",
+          "learning_outcome": "Read familiar words used in everyday contexts.",
+          "concept": "Familiar words",
+          "difficulty": "easy",
+          "question": "Which word names an animal that barks?",
+          "options": [
+            "dog",
+            "cup",
+            "sun",
+            "pen"
+          ],
+          "correct_index": 0,
+          "explanation": "A dog is an animal that barks."
+        },
+        {
+          "key": "sentence-meaning",
+          "strand": "Reading",
+          "sub_strand": "Comprehension",
+          "learning_outcome": "Answer a literal question from a short sentence.",
+          "concept": "Literal comprehension",
+          "difficulty": "easy",
+          "question": "Read: “Amina has a red bag.” What colour is the bag?",
+          "options": [
+            "Blue",
+            "Green",
+            "Red",
+            "Black"
+          ],
+          "correct_index": 2,
+          "explanation": "The sentence directly says that Amina’s bag is red."
+        },
+        {
+          "key": "appropriate-word",
+          "strand": "Language Use",
+          "sub_strand": "Sentences",
+          "learning_outcome": "Use familiar words to complete simple sentences.",
+          "concept": "Sentence completion",
+          "difficulty": "easy",
+          "question": "Choose the best word: “The bird can ___.”",
+          "options": [
+            "fly",
+            "book",
+            "blue",
+            "chair"
+          ],
+          "correct_index": 0,
+          "explanation": "“Fly” is an action a bird can do and completes the sentence."
+        },
+        {
+          "key": "capital-letter",
+          "strand": "Writing",
+          "sub_strand": "Guided Writing",
+          "learning_outcome": "Use a capital letter at the beginning of a sentence.",
+          "concept": "Capital letters",
+          "difficulty": "easy",
+          "question": "Which sentence begins correctly?",
+          "options": [
+            "we play.",
+            "We play.",
+            "we Play.",
+            "WE play"
+          ],
+          "correct_index": 1,
+          "explanation": "A sentence begins with a capital letter, as in “We play.”"
+        },
+        {
+          "key": "full-stop",
+          "strand": "Writing",
+          "sub_strand": "Punctuation",
+          "learning_outcome": "Use a full stop at the end of a statement.",
+          "concept": "Full stops",
+          "difficulty": "easy",
+          "question": "Which mark should end this sentence: “I have a pencil”?",
+          "options": [
+            "?",
+            "!",
+            ",",
+            "."
+          ],
+          "correct_index": 3,
+          "explanation": "A full stop ends a simple statement."
+        },
+        {
+          "key": "word-spacing",
+          "strand": "Writing",
+          "sub_strand": "Handwriting",
+          "learning_outcome": "Leave clear spaces between words in a sentence.",
+          "concept": "Word spacing",
+          "difficulty": "easy",
+          "question": "Which sentence has correct spaces?",
+          "options": [
+            "Ilikemilk.",
+            "I like milk.",
+            "Ilike milk.",
+            "I like milk ."
+          ],
+          "correct_index": 1,
+          "explanation": "“I like milk.” has clear spaces between its words."
+        }
+      ]
+    },
+    {
+      "key": "g1-env-act-foundations-01",
+      "subject_code": "ENV_ACT",
+      "subject_name": "Environmental Activities",
+      "title": "Grade 1 Environmental Activities: Foundations",
+      "description": "Social environment, natural environment and local resources aligned to the revised Grade 1 design.",
+      "source": {
+        "document_title": "Grade 1-3 Environmental Activities-Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Lower Primary Environmental Activities teacher review"
+        ]
+      },
+      "questions": [
+        {
+          "key": "clean-body",
+          "strand": "Social Environment",
+          "sub_strand": "Cleaning My Body",
+          "learning_outcome": "Identify practices that keep the body clean.",
+          "concept": "Personal hygiene",
+          "difficulty": "easy",
+          "question": "Which action helps keep your body clean?",
+          "options": [
+            "Bathing with clean water and soap",
+            "Playing in rubbish",
+            "Wearing muddy clothes",
+            "Sharing a used toothbrush"
+          ],
+          "correct_index": 0,
+          "explanation": "Bathing with clean water and soap removes dirt from the body."
+        },
+        {
+          "key": "clean-home-tool",
+          "strand": "Social Environment",
+          "sub_strand": "Our Home",
+          "learning_outcome": "Identify materials used to clean the home.",
+          "concept": "Home cleanliness",
+          "difficulty": "easy",
+          "question": "Which item is used to sweep a floor?",
+          "options": [
+            "Broom",
+            "Cup",
+            "Plate",
+            "Pillow"
+          ],
+          "correct_index": 0,
+          "explanation": "A broom is used to sweep dirt from a floor."
+        },
+        {
+          "key": "family-need",
+          "strand": "Social Environment",
+          "sub_strand": "Family Needs",
+          "learning_outcome": "Identify basic family needs.",
+          "concept": "Basic needs",
+          "difficulty": "easy",
+          "question": "Which one is a basic need for a family?",
+          "options": [
+            "Clean water",
+            "A toy car",
+            "A gold ring",
+            "A video game"
+          ],
+          "correct_index": 0,
+          "explanation": "Clean water is necessary for drinking, cooking, and hygiene."
+        },
+        {
+          "key": "school-safety",
+          "strand": "Social Environment",
+          "sub_strand": "Our School",
+          "learning_outcome": "Recognise safe behaviour at school.",
+          "concept": "Safety",
+          "difficulty": "easy",
+          "question": "What is the safest way to walk on a wet floor?",
+          "options": [
+            "Walk slowly",
+            "Run quickly",
+            "Push others",
+            "Jump with closed eyes"
+          ],
+          "correct_index": 0,
+          "explanation": "Walking slowly reduces the chance of slipping."
+        },
+        {
+          "key": "weather-rain",
+          "strand": "Natural Environment",
+          "sub_strand": "Weather and the Sky",
+          "learning_outcome": "Identify common weather conditions.",
+          "concept": "Weather",
+          "difficulty": "easy",
+          "question": "What may fall from clouds on a rainy day?",
+          "options": [
+            "Rain",
+            "Sand",
+            "Leaves",
+            "Stones"
+          ],
+          "correct_index": 0,
+          "explanation": "Rain falls from clouds during rainy weather."
+        },
+        {
+          "key": "soil-use",
+          "strand": "Natural Environment",
+          "sub_strand": "Soil",
+          "learning_outcome": "Recognise a familiar use of soil.",
+          "concept": "Uses of soil",
+          "difficulty": "easy",
+          "question": "Which activity uses soil?",
+          "options": [
+            "Growing a bean plant",
+            "Listening to a song",
+            "Reading a book",
+            "Washing a cup"
+          ],
+          "correct_index": 0,
+          "explanation": "Plants grow in soil, which supports their roots."
+        },
+        {
+          "key": "sound-source",
+          "strand": "Natural Environment",
+          "sub_strand": "Sound",
+          "learning_outcome": "Identify sources of familiar sounds.",
+          "concept": "Sources of sound",
+          "difficulty": "easy",
+          "question": "Which object can make a ringing sound?",
+          "options": [
+            "Bell",
+            "Blanket",
+            "Pillow",
+            "Spoonful of rice"
+          ],
+          "correct_index": 0,
+          "explanation": "A bell produces a ringing sound when it is rung."
+        },
+        {
+          "key": "save-water",
+          "strand": "Resources in Our Environment",
+          "sub_strand": "Water",
+          "learning_outcome": "Practise water conservation at home and school.",
+          "concept": "Water conservation",
+          "difficulty": "easy",
+          "question": "What should you do after washing your hands?",
+          "options": [
+            "Close the tap",
+            "Leave the tap running",
+            "Pour clean water away",
+            "Play with the water"
+          ],
+          "correct_index": 0,
+          "explanation": "Closing the tap prevents water from being wasted."
+        },
+        {
+          "key": "plant-part",
+          "strand": "Resources in Our Environment",
+          "sub_strand": "Plants",
+          "learning_outcome": "Identify visible parts of a plant.",
+          "concept": "Parts of a plant",
+          "difficulty": "easy",
+          "question": "Which part of a plant is usually found in the soil?",
+          "options": [
+            "Root",
+            "Flower",
+            "Leaf",
+            "Fruit"
+          ],
+          "correct_index": 0,
+          "explanation": "Roots usually grow in the soil and hold the plant in place."
+        },
+        {
+          "key": "care-animal",
+          "strand": "Resources in Our Environment",
+          "sub_strand": "Animals",
+          "learning_outcome": "Identify responsible ways of caring for animals.",
+          "concept": "Animal care",
+          "difficulty": "easy",
+          "question": "What does a domestic animal need every day?",
+          "options": [
+            "Clean water",
+            "Plastic waste",
+            "Smoke",
+            "Sharp stones"
+          ],
+          "correct_index": 0,
+          "explanation": "Animals need clean water to remain healthy."
+        }
+      ]
+    },
+    {
+      "key": "g1-math-foundations-01",
+      "subject_code": "MATH",
+      "subject_name": "Mathematics",
+      "title": "Grade 1 Mathematics: Foundations",
+      "description": "Number, measurement, geometry and pattern skills aligned to the revised Grade 1 Mathematics design.",
+      "source": {
+        "document_title": "Grade 1-3 Mathematics - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Lower Primary Mathematics teacher review"
+        ]
+      },
+      "questions": [
+        {
+          "key": "count-objects",
+          "strand": "Numbers",
+          "sub_strand": "Whole Numbers",
+          "learning_outcome": "Count objects accurately within 20.",
+          "concept": "Counting",
+          "difficulty": "easy",
+          "question": "How many mangoes are in this group: 🥭 🥭 🥭 🥭?",
+          "options": [
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "correct_index": 1,
+          "explanation": "There are four mangoes."
+        },
+        {
+          "key": "number-after",
+          "strand": "Numbers",
+          "sub_strand": "Whole Numbers",
+          "learning_outcome": "Identify the number that follows a given number.",
+          "concept": "Number order",
+          "difficulty": "easy",
+          "question": "Which number comes after 8?",
+          "options": [
+            "6",
+            "7",
+            "9",
+            "10"
+          ],
+          "correct_index": 2,
+          "explanation": "Counting forward from 8 gives 9."
+        },
+        {
+          "key": "compare-numbers",
+          "strand": "Numbers",
+          "sub_strand": "Whole Numbers",
+          "learning_outcome": "Compare whole numbers in familiar ranges.",
+          "concept": "Comparing numbers",
+          "difficulty": "easy",
+          "question": "Which number is greater than 6?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "8"
+          ],
+          "correct_index": 3,
+          "explanation": "Eight is greater than six."
+        },
+        {
+          "key": "addition-within-ten",
+          "strand": "Numbers",
+          "sub_strand": "Addition",
+          "learning_outcome": "Add whole numbers with sums within 10.",
+          "concept": "Addition",
+          "difficulty": "easy",
+          "question": "Musa has 3 oranges and gets 2 more. How many oranges does he have?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7"
+          ],
+          "correct_index": 1,
+          "explanation": "Three oranges plus two oranges equals five oranges."
+        },
+        {
+          "key": "subtraction-within-ten",
+          "strand": "Numbers",
+          "sub_strand": "Subtraction",
+          "learning_outcome": "Subtract within 10 using familiar objects.",
+          "concept": "Subtraction",
+          "difficulty": "easy",
+          "question": "There are 7 birds. Two fly away. How many birds remain?",
+          "options": [
+            "4",
+            "5",
+            "6",
+            "9"
+          ],
+          "correct_index": 1,
+          "explanation": "Seven minus two equals five."
+        },
+        {
+          "key": "half-equal-parts",
+          "strand": "Numbers",
+          "sub_strand": "Fractions",
+          "learning_outcome": "Recognise one half as one of two equal parts.",
+          "concept": "Halves",
+          "difficulty": "easy",
+          "question": "A banana is shared equally between two children. Each child gets what part?",
+          "options": [
+            "One half",
+            "One whole",
+            "Three parts",
+            "Nothing"
+          ],
+          "correct_index": 0,
+          "explanation": "When one whole is divided into two equal parts, each part is one half."
+        },
+        {
+          "key": "longer-object",
+          "strand": "Measurement",
+          "sub_strand": "Length",
+          "learning_outcome": "Compare the lengths of familiar objects.",
+          "concept": "Length",
+          "difficulty": "easy",
+          "question": "Which is usually longer?",
+          "options": [
+            "A pencil",
+            "A grain of rice",
+            "A button",
+            "A coin"
+          ],
+          "correct_index": 0,
+          "explanation": "A pencil is usually longer than a grain of rice, a button, or a coin."
+        },
+        {
+          "key": "daily-time",
+          "strand": "Measurement",
+          "sub_strand": "Time",
+          "learning_outcome": "Relate common activities to times of day.",
+          "concept": "Time of day",
+          "difficulty": "easy",
+          "question": "When do most learners eat breakfast?",
+          "options": [
+            "In the morning",
+            "At midnight",
+            "Late at night",
+            "After sleeping for the night"
+          ],
+          "correct_index": 0,
+          "explanation": "Breakfast is normally eaten in the morning."
+        },
+        {
+          "key": "triangle",
+          "strand": "Geometry",
+          "sub_strand": "Shapes",
+          "learning_outcome": "Identify common two-dimensional shapes.",
+          "concept": "Basic shapes",
+          "difficulty": "easy",
+          "question": "Which shape has three straight sides?",
+          "options": [
+            "Circle",
+            "Triangle",
+            "Square",
+            "Rectangle"
+          ],
+          "correct_index": 1,
+          "explanation": "A triangle has three straight sides."
+        },
+        {
+          "key": "number-pattern",
+          "strand": "Numbers",
+          "sub_strand": "Patterns",
+          "learning_outcome": "Continue a simple number pattern.",
+          "concept": "Patterns",
+          "difficulty": "easy",
+          "question": "What comes next: 2, 4, 2, 4, ___?",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "5"
+          ],
+          "correct_index": 1,
+          "explanation": "The pattern repeats 2 then 4, so the next number is 2."
+        }
+      ]
+    },
+    {
+      "key": "g1-kis-foundations-01",
+      "subject_code": "KIS",
+      "subject_name": "Kiswahili",
+      "title": "Grade 1 Kiswahili: Misingi",
+      "description": "Maswali ya kusikiliza, kuzungumza, kusoma na kuandika yanayoambatana na usanifu wa Kiswahili wa Gredi ya 1.",
+      "source": {
+        "document_title": "Grade 1-3 Kiswahili - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Fluent Kiswahili and Lower Primary teacher review"
+        ]
+      },
+      "questions": [
+        {
+          "key": "salamu-hujambo",
+          "strand": "Kusikiliza na Kuzungumza",
+          "sub_strand": "Salamu",
+          "learning_outcome": "Kutumia salamu zinazofaa katika mawasiliano.",
+          "concept": "Salamu",
+          "difficulty": "easy",
+          "question": "Mtu akikuuliza “Hujambo?” unajibuje?",
+          "options": [
+            "Sijambo",
+            "Kwaheri",
+            "Asante sana",
+            "Lala salama"
+          ],
+          "correct_index": 0,
+          "explanation": "Jibu linalofaa kwa “Hujambo?” ni “Sijambo.”"
+        },
+        {
+          "key": "vokali",
+          "strand": "Kusoma",
+          "sub_strand": "Sauti na Herufi",
+          "learning_outcome": "Kutambua vokali za Kiswahili.",
+          "concept": "Vokali",
+          "difficulty": "easy",
+          "question": "Ni kundi gani lina vokali pekee?",
+          "options": [
+            "a, e, i, o, u",
+            "b, c, d, f, g",
+            "m, n, p, r, s",
+            "k, l, t, v, z"
+          ],
+          "correct_index": 0,
+          "explanation": "Vokali za Kiswahili ni a, e, i, o na u."
+        },
+        {
+          "key": "sauti-mwanzo",
+          "strand": "Kusoma",
+          "sub_strand": "Sauti na Herufi",
+          "learning_outcome": "Kutambua sauti ya mwanzo katika neno.",
+          "concept": "Sauti za mwanzo",
+          "difficulty": "easy",
+          "question": "Neno “mama” linaanza kwa herufi gani?",
+          "options": [
+            "a",
+            "k",
+            "m",
+            "t"
+          ],
+          "correct_index": 2,
+          "explanation": "Neno “mama” linaanza kwa herufi m."
+        },
+        {
+          "key": "wingi-mtoto",
+          "strand": "Matumizi ya Lugha",
+          "sub_strand": "Umoja na Wingi",
+          "learning_outcome": "Kutumia maumbo rahisi ya umoja na wingi.",
+          "concept": "Umoja na wingi",
+          "difficulty": "easy",
+          "question": "Wingi wa neno “mtoto” ni upi?",
+          "options": [
+            "mitoto",
+            "watoto",
+            "matoto",
+            "vitoto"
+          ],
+          "correct_index": 1,
+          "explanation": "Wingi sahihi wa “mtoto” ni “watoto.”"
+        },
+        {
+          "key": "kinyume-kubwa",
+          "strand": "Matumizi ya Lugha",
+          "sub_strand": "Msamiati",
+          "learning_outcome": "Kutambua maneno yenye maana kinyume.",
+          "concept": "Vinyume",
+          "difficulty": "easy",
+          "question": "Kinyume cha “kubwa” ni kipi?",
+          "options": [
+            "refu",
+            "nzito",
+            "ndogo",
+            "pana"
+          ],
+          "correct_index": 2,
+          "explanation": "Neno lenye maana kinyume na “kubwa” ni “ndogo.”"
+        },
+        {
+          "key": "mnyama-ngombe",
+          "strand": "Kusoma",
+          "sub_strand": "Msamiati",
+          "learning_outcome": "Kusoma na kuelewa majina ya vitu vya kawaida.",
+          "concept": "Majina ya wanyama",
+          "difficulty": "easy",
+          "question": "Ni mnyama gani hutupa maziwa?",
+          "options": [
+            "Ng’ombe",
+            "Kuku",
+            "Paka",
+            "Sungura"
+          ],
+          "correct_index": 0,
+          "explanation": "Ng’ombe hufugwa na hutupa maziwa."
+        },
+        {
+          "key": "kitendo-kula",
+          "strand": "Matumizi ya Lugha",
+          "sub_strand": "Vitendo",
+          "learning_outcome": "Kutumia maneno ya vitendo katika sentensi rahisi.",
+          "concept": "Vitendo",
+          "difficulty": "easy",
+          "question": "Chagua neno la kitendo.",
+          "options": [
+            "meza",
+            "kula",
+            "nyekundu",
+            "mtoto"
+          ],
+          "correct_index": 1,
+          "explanation": "“Kula” ni neno linaloonyesha kitendo."
+        },
+        {
+          "key": "rangi-nyekundu",
+          "strand": "Kusoma",
+          "sub_strand": "Msamiati",
+          "learning_outcome": "Kutambua majina ya rangi.",
+          "concept": "Rangi",
+          "difficulty": "easy",
+          "question": "Rangi ya damu ni ipi?",
+          "options": [
+            "Kijani",
+            "Nyeusi",
+            "Nyekundu",
+            "Samawati"
+          ],
+          "correct_index": 2,
+          "explanation": "Damu huwa na rangi nyekundu."
+        },
+        {
+          "key": "herufi-kubwa",
+          "strand": "Kuandika",
+          "sub_strand": "Uandishi",
+          "learning_outcome": "Kuanza sentensi kwa herufi kubwa.",
+          "concept": "Herufi kubwa",
+          "difficulty": "easy",
+          "question": "Sentensi ipi imeanza kwa usahihi?",
+          "options": [
+            "mimi ni Asha.",
+            "Mimi ni Asha.",
+            "mimi Ni Asha.",
+            "MIMI ni Asha."
+          ],
+          "correct_index": 1,
+          "explanation": "Sentensi huanza kwa herufi kubwa."
+        },
+        {
+          "key": "nukta",
+          "strand": "Kuandika",
+          "sub_strand": "Uakifishaji",
+          "learning_outcome": "Kutumia nukta mwishoni mwa sentensi taarifa.",
+          "concept": "Nukta",
+          "difficulty": "easy",
+          "question": "Alama gani inafaa mwishoni mwa sentensi “Juma ana mpira”?",
+          "options": [
+            ".",
+            ",",
+            "?",
+            "!"
+          ],
+          "correct_index": 0,
+          "explanation": "Sentensi taarifa humalizika kwa nukta."
+        }
+      ]
+    },
+    {
+      "key": "g1-cre-foundations-01",
+      "subject_code": "CRE",
+      "subject_name": "Christian Religious Education",
+      "title": "Grade 1 Christian Religious Education: Foundations",
+      "description": "Introductory Christian faith, values and responsible living aligned to the Grade 1 CRE design.",
+      "source": {
+        "document_title": "Grade 1-3 CRE - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Qualified CRE teacher or faith reviewer"
+        ]
+      },
+      "questions": [
+        {
+          "key": "sacred-book",
+          "strand": "Christian Living",
+          "sub_strand": "The Bible",
+          "learning_outcome": "Identify the Christian sacred book.",
+          "concept": "The Bible",
+          "difficulty": "easy",
+          "question": "Which book is sacred to Christians?",
+          "options": [
+            "The Bible",
+            "A dictionary",
+            "An atlas",
+            "A story notebook"
+          ],
+          "correct_index": 0,
+          "explanation": "The Bible is the sacred book used by Christians."
+        },
+        {
+          "key": "creator",
+          "strand": "Creation",
+          "sub_strand": "God's Creation",
+          "learning_outcome": "Recognise God as Creator in Christian teaching.",
+          "concept": "Creation",
+          "difficulty": "easy",
+          "question": "According to Christian teaching, who created the world?",
+          "options": [
+            "God",
+            "A farmer",
+            "A carpenter",
+            "A pupil"
+          ],
+          "correct_index": 0,
+          "explanation": "Christians believe that God created the world."
+        },
+        {
+          "key": "prayer",
+          "strand": "Christian Living",
+          "sub_strand": "Prayer",
+          "learning_outcome": "Recognise prayer as communication with God.",
+          "concept": "Prayer",
+          "difficulty": "easy",
+          "question": "What are Christians doing when they pray?",
+          "options": [
+            "Talking and listening to God",
+            "Playing football",
+            "Buying food",
+            "Drawing a map"
+          ],
+          "correct_index": 0,
+          "explanation": "Prayer is a way Christians communicate with God."
+        },
+        {
+          "key": "place-worship",
+          "strand": "Christian Living",
+          "sub_strand": "Worship",
+          "learning_outcome": "Identify a Christian place of worship.",
+          "concept": "Church",
+          "difficulty": "easy",
+          "question": "Where do Christians commonly gather for worship?",
+          "options": [
+            "Church",
+            "Market",
+            "Garage",
+            "Bus stop"
+          ],
+          "correct_index": 0,
+          "explanation": "Christians commonly gather in a church for worship."
+        },
+        {
+          "key": "jesus-children",
+          "strand": "Life of Jesus",
+          "sub_strand": "Jesus and Children",
+          "learning_outcome": "Recognise that Jesus welcomed children.",
+          "concept": "Jesus' love",
+          "difficulty": "easy",
+          "question": "How did Jesus treat children?",
+          "options": [
+            "He welcomed them",
+            "He ignored all of them",
+            "He sent them away hungry",
+            "He told them never to learn"
+          ],
+          "correct_index": 0,
+          "explanation": "The Bible teaches that Jesus welcomed and cared for children."
+        },
+        {
+          "key": "sharing",
+          "strand": "Christian Values",
+          "sub_strand": "Sharing",
+          "learning_outcome": "Demonstrate care through sharing.",
+          "concept": "Sharing",
+          "difficulty": "easy",
+          "question": "Which action shows sharing?",
+          "options": [
+            "Giving a classmate one of your two pencils",
+            "Hiding every classroom book",
+            "Taking another learner’s lunch",
+            "Refusing to help anyone"
+          ],
+          "correct_index": 0,
+          "explanation": "Giving from what you have is an act of sharing."
+        },
+        {
+          "key": "obedience",
+          "strand": "Christian Values",
+          "sub_strand": "Obedience",
+          "learning_outcome": "Identify responsible obedience at home and school.",
+          "concept": "Obedience",
+          "difficulty": "easy",
+          "question": "Which action shows obedience?",
+          "options": [
+            "Following a safe instruction from a parent",
+            "Breaking a rule on purpose",
+            "Running away from class",
+            "Damaging a desk"
+          ],
+          "correct_index": 0,
+          "explanation": "Following a safe and good instruction shows obedience."
+        },
+        {
+          "key": "cre-kindness",
+          "strand": "Christian Values",
+          "sub_strand": "Love and Kindness",
+          "learning_outcome": "Choose a kind response to another person.",
+          "concept": "Kindness",
+          "difficulty": "easy",
+          "question": "A classmate falls down. What should you do?",
+          "options": [
+            "Help them and call an adult",
+            "Laugh at them",
+            "Take their bag",
+            "Walk on them"
+          ],
+          "correct_index": 0,
+          "explanation": "Helping and seeking an adult shows kindness and care."
+        },
+        {
+          "key": "thankfulness",
+          "strand": "Christian Living",
+          "sub_strand": "Thankfulness",
+          "learning_outcome": "Express gratitude for care and creation.",
+          "concept": "Gratitude",
+          "difficulty": "easy",
+          "question": "Which words show thankfulness?",
+          "options": [
+            "Thank you",
+            "Go away",
+            "Give me that",
+            "I will break it"
+          ],
+          "correct_index": 0,
+          "explanation": "“Thank you” expresses gratitude."
+        },
+        {
+          "key": "care-creation",
+          "strand": "Creation",
+          "sub_strand": "Caring for Creation",
+          "learning_outcome": "Identify ways of caring for God's creation.",
+          "concept": "Stewardship",
+          "difficulty": "easy",
+          "question": "Which action cares for creation?",
+          "options": [
+            "Watering a young tree",
+            "Throwing rubbish in a river",
+            "Hurting animals",
+            "Burning plastic near people"
+          ],
+          "correct_index": 0,
+          "explanation": "Watering a tree helps care for the environment."
+        }
+      ]
+    },
+    {
+      "key": "g1-hre-foundations-01",
+      "subject_code": "HRE",
+      "subject_name": "Hindu Religious Education",
+      "title": "Grade 1 Hindu Religious Education: Foundations",
+      "description": "Introductory Hindu beliefs, worship, values and practices aligned to the Grade 1 HRE design.",
+      "source": {
+        "document_title": "Grade 1-3 HRE.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Qualified HRE teacher or Hindu faith reviewer"
+        ]
+      },
+      "questions": [
+        {
+          "key": "om-symbol",
+          "strand": "Hindu Heritage",
+          "sub_strand": "Sacred Symbols",
+          "learning_outcome": "Recognise Om as a sacred Hindu symbol.",
+          "concept": "Om",
+          "difficulty": "easy",
+          "question": "Which is a sacred symbol in Hinduism?",
+          "options": [
+            "Om",
+            "A traffic sign",
+            "A price tag",
+            "A football score"
+          ],
+          "correct_index": 0,
+          "explanation": "Om is a sacred sound and symbol in Hinduism."
+        },
+        {
+          "key": "mandir",
+          "strand": "Worship",
+          "sub_strand": "Places of Worship",
+          "learning_outcome": "Identify a Hindu place of worship.",
+          "concept": "Mandir",
+          "difficulty": "easy",
+          "question": "Where do Hindus commonly gather for worship?",
+          "options": [
+            "Mandir",
+            "Garage",
+            "Bus station",
+            "Bakery"
+          ],
+          "correct_index": 0,
+          "explanation": "A mandir is a Hindu place of worship."
+        },
+        {
+          "key": "gita",
+          "strand": "Hindu Heritage",
+          "sub_strand": "Sacred Texts",
+          "learning_outcome": "Recognise a Hindu sacred text.",
+          "concept": "Bhagavad Gita",
+          "difficulty": "easy",
+          "question": "Which is a Hindu sacred text?",
+          "options": [
+            "Bhagavad Gita",
+            "A road map",
+            "A shopping list",
+            "A phone book"
+          ],
+          "correct_index": 0,
+          "explanation": "The Bhagavad Gita is a sacred Hindu text."
+        },
+        {
+          "key": "puja",
+          "strand": "Worship",
+          "sub_strand": "Prayer and Worship",
+          "learning_outcome": "Recognise puja as an act of Hindu worship.",
+          "concept": "Puja",
+          "difficulty": "easy",
+          "question": "What is puja?",
+          "options": [
+            "An act of worship",
+            "A football match",
+            "A type of vehicle",
+            "A school desk"
+          ],
+          "correct_index": 0,
+          "explanation": "Puja is an act of prayer and worship in Hindu practice."
+        },
+        {
+          "key": "diwali",
+          "strand": "Festivals",
+          "sub_strand": "Diwali",
+          "learning_outcome": "Recognise Diwali as a Hindu festival.",
+          "concept": "Diwali",
+          "difficulty": "easy",
+          "question": "Which Hindu festival is known as the festival of lights?",
+          "options": [
+            "Diwali",
+            "A sports day",
+            "A market day",
+            "A birthday for every learner"
+          ],
+          "correct_index": 0,
+          "explanation": "Diwali is widely known as the festival of lights."
+        },
+        {
+          "key": "ahimsa",
+          "strand": "Values",
+          "sub_strand": "Non-violence",
+          "learning_outcome": "Identify actions that avoid harming living things.",
+          "concept": "Ahimsa",
+          "difficulty": "easy",
+          "question": "Which action shows non-violence?",
+          "options": [
+            "Handling animals gently",
+            "Throwing stones at birds",
+            "Starting a fight",
+            "Breaking a plant for fun"
+          ],
+          "correct_index": 0,
+          "explanation": "Gentle care avoids harm and reflects non-violence."
+        },
+        {
+          "key": "respect-elders",
+          "strand": "Values",
+          "sub_strand": "Respect",
+          "learning_outcome": "Demonstrate respect for parents and elders.",
+          "concept": "Respect",
+          "difficulty": "easy",
+          "question": "How can a learner show respect to an elder?",
+          "options": [
+            "Listen politely",
+            "Shout while they speak",
+            "Hide their walking stick",
+            "Call them unkind names"
+          ],
+          "correct_index": 0,
+          "explanation": "Listening politely is a respectful action."
+        },
+        {
+          "key": "clean-worship",
+          "strand": "Worship",
+          "sub_strand": "Cleanliness",
+          "learning_outcome": "Recognise cleanliness when preparing for worship.",
+          "concept": "Cleanliness",
+          "difficulty": "easy",
+          "question": "What is a good way to prepare for worship?",
+          "options": [
+            "Wash and wear clean clothes",
+            "Play in mud and stay dirty",
+            "Scatter litter",
+            "Damage the prayer area"
+          ],
+          "correct_index": 0,
+          "explanation": "Personal cleanliness shows care and respect when preparing for worship."
+        },
+        {
+          "key": "sharing-food",
+          "strand": "Values",
+          "sub_strand": "Sharing",
+          "learning_outcome": "Choose an action that shows generosity.",
+          "concept": "Generosity",
+          "difficulty": "easy",
+          "question": "Which action shows generosity?",
+          "options": [
+            "Sharing fruit with another child",
+            "Keeping every shared item",
+            "Taking food without asking",
+            "Wasting clean food"
+          ],
+          "correct_index": 0,
+          "explanation": "Sharing food with another person is generous."
+        },
+        {
+          "key": "truthfulness",
+          "strand": "Values",
+          "sub_strand": "Truthfulness",
+          "learning_outcome": "Recognise honest behaviour.",
+          "concept": "Truthfulness",
+          "difficulty": "easy",
+          "question": "You accidentally break a cup. What should you do?",
+          "options": [
+            "Tell the truth to an adult",
+            "Blame another child",
+            "Hide every piece",
+            "Say nothing happened"
+          ],
+          "correct_index": 0,
+          "explanation": "Telling the truth is honest and allows an adult to make the area safe."
+        }
+      ]
+    },
+    {
+      "key": "g1-ire-foundations-01",
+      "subject_code": "IRE",
+      "subject_name": "Islamic Religious Education",
+      "title": "Grade 1 Islamic Religious Education: Foundations",
+      "description": "Introductory Islamic beliefs, worship, greetings and values aligned to the Grade 1 IRE design.",
+      "source": {
+        "document_title": "Grade 1-3 IRE - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Qualified IRE teacher or Muslim faith reviewer"
+        ]
+      },
+      "questions": [
+        {
+          "key": "allah",
+          "strand": "Faith",
+          "sub_strand": "Belief in Allah",
+          "learning_outcome": "Recognise Allah as the Creator in Islamic teaching.",
+          "concept": "Allah",
+          "difficulty": "easy",
+          "question": "According to Islamic teaching, who created everything?",
+          "options": [
+            "Allah",
+            "A trader",
+            "A farmer",
+            "A pupil"
+          ],
+          "correct_index": 0,
+          "explanation": "Muslims believe that Allah is the Creator."
+        },
+        {
+          "key": "quran",
+          "strand": "Qur'an",
+          "sub_strand": "Introduction to the Qur'an",
+          "learning_outcome": "Identify the Muslim sacred book.",
+          "concept": "Qur'an",
+          "difficulty": "easy",
+          "question": "Which book is sacred to Muslims?",
+          "options": [
+            "The Qur’an",
+            "An atlas",
+            "A dictionary",
+            "A notebook"
+          ],
+          "correct_index": 0,
+          "explanation": "The Qur’an is the sacred book of Islam."
+        },
+        {
+          "key": "prophet",
+          "strand": "Sirah",
+          "sub_strand": "Prophet Muhammad",
+          "learning_outcome": "Recognise Prophet Muhammad as the final prophet in Islam.",
+          "concept": "Prophet Muhammad",
+          "difficulty": "easy",
+          "question": "Who is the final prophet in Islam?",
+          "options": [
+            "Prophet Muhammad",
+            "A school prefect",
+            "A shopkeeper",
+            "A football captain"
+          ],
+          "correct_index": 0,
+          "explanation": "Muslims recognise Prophet Muhammad, peace be upon him, as the final prophet."
+        },
+        {
+          "key": "mosque",
+          "strand": "Worship",
+          "sub_strand": "Place of Worship",
+          "learning_outcome": "Identify a Muslim place of worship.",
+          "concept": "Mosque",
+          "difficulty": "easy",
+          "question": "Where do Muslims commonly gather for prayer?",
+          "options": [
+            "Mosque",
+            "Garage",
+            "Market stall",
+            "Playground"
+          ],
+          "correct_index": 0,
+          "explanation": "A mosque is a Muslim place of worship."
+        },
+        {
+          "key": "salah",
+          "strand": "Worship",
+          "sub_strand": "Salah",
+          "learning_outcome": "Recognise salah as the formal Muslim prayer.",
+          "concept": "Salah",
+          "difficulty": "easy",
+          "question": "What is salah?",
+          "options": [
+            "The formal Muslim prayer",
+            "A type of food",
+            "A school subject",
+            "A farming tool"
+          ],
+          "correct_index": 0,
+          "explanation": "Salah is the formal prayer performed by Muslims."
+        },
+        {
+          "key": "wudu",
+          "strand": "Worship",
+          "sub_strand": "Cleanliness",
+          "learning_outcome": "Recognise wudu as washing before prayer.",
+          "concept": "Wudu",
+          "difficulty": "easy",
+          "question": "What do Muslims perform to prepare cleanly for salah?",
+          "options": [
+            "Wudu",
+            "A race",
+            "A dance",
+            "A picnic"
+          ],
+          "correct_index": 0,
+          "explanation": "Wudu is ritual washing performed before salah."
+        },
+        {
+          "key": "greeting",
+          "strand": "Akhlāq",
+          "sub_strand": "Islamic Greetings",
+          "learning_outcome": "Respond appropriately to an Islamic greeting.",
+          "concept": "Greetings",
+          "difficulty": "easy",
+          "question": "What is the response to “Assalamu alaikum”?",
+          "options": [
+            "Wa alaikum salam",
+            "Good night",
+            "Kwaheri",
+            "Thank you teacher"
+          ],
+          "correct_index": 0,
+          "explanation": "“Wa alaikum salam” is the appropriate response."
+        },
+        {
+          "key": "bismillah",
+          "strand": "Duas",
+          "sub_strand": "Everyday Duas",
+          "learning_outcome": "Recognise Bismillah as words said before a good action.",
+          "concept": "Bismillah",
+          "difficulty": "easy",
+          "question": "What may a Muslim say before beginning a good task?",
+          "options": [
+            "Bismillah",
+            "Goodbye",
+            "Stop now",
+            "Never mind"
+          ],
+          "correct_index": 0,
+          "explanation": "“Bismillah” means beginning in the name of Allah."
+        },
+        {
+          "key": "honesty",
+          "strand": "Akhlāq",
+          "sub_strand": "Good Character",
+          "learning_outcome": "Choose honest behaviour in daily life.",
+          "concept": "Honesty",
+          "difficulty": "easy",
+          "question": "You find a pencil that is not yours. What should you do?",
+          "options": [
+            "Give it to the teacher or owner",
+            "Hide it in your bag",
+            "Break it",
+            "Claim it without asking"
+          ],
+          "correct_index": 0,
+          "explanation": "Returning lost property is honest and responsible."
+        },
+        {
+          "key": "ire-kindness",
+          "strand": "Akhlāq",
+          "sub_strand": "Kindness",
+          "learning_outcome": "Identify kind treatment of other people.",
+          "concept": "Kindness",
+          "difficulty": "easy",
+          "question": "Which action shows kindness?",
+          "options": [
+            "Helping a younger child",
+            "Mocking a neighbour",
+            "Pushing in a queue",
+            "Wasting someone’s food"
+          ],
+          "correct_index": 0,
+          "explanation": "Helping a younger child is a kind action."
+        }
+      ]
+    },
+    {
+      "key": "g1-ind-lang-foundations-01",
+      "subject_code": "IND_LANG",
+      "subject_name": "Indigenous Languages",
+      "title": "Grade 1 Indigenous Language Activities: Oral Foundations",
+      "description": "A localization framework for oral language, stories and cultural expression. It is not publishable until adapted to one named Kenyan language.",
+      "source": {
+        "document_title": "Creative Activities, IL G1-3 - Revised.pdf",
+        "document_url": "https://kicd.ac.ke/cbc-materials/lower-primary/",
+        "source_section": "Grade 1",
+        "accessed_at": "2026-09-25"
+      },
+      "review": {
+        "status": "content_review",
+        "requirements": [
+          "Native speaker review",
+          "Localization to a named Kenyan indigenous language"
+        ]
+      },
+      "localization_required": true,
+      "publishable": false,
+      "questions": [
+        {
+          "key": "listen-turn",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Listening Skills",
+          "learning_outcome": "Listen attentively and respond in turn.",
+          "concept": "Turn-taking",
+          "difficulty": "easy",
+          "question": "What should you do while another person is telling a story?",
+          "options": [
+            "Listen without interrupting",
+            "Shout over the speaker",
+            "Walk away with the storybook",
+            "Cover your ears"
+          ],
+          "correct_index": 0,
+          "explanation": "Listening quietly helps you understand and shows respect."
+        },
+        {
+          "key": "greeting-elder",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Greetings",
+          "learning_outcome": "Use culturally appropriate greetings respectfully.",
+          "concept": "Respectful greetings",
+          "difficulty": "easy",
+          "question": "When you meet an elder, what should you do?",
+          "options": [
+            "Use a respectful greeting in your language",
+            "Point and laugh",
+            "Ignore the elder",
+            "Shout an insult"
+          ],
+          "correct_index": 0,
+          "explanation": "A respectful greeting supports good communication and cultural values."
+        },
+        {
+          "key": "story-order",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Oral Narratives",
+          "learning_outcome": "Retell events from an oral story in sequence.",
+          "concept": "Story sequence",
+          "difficulty": "easy",
+          "question": "Which word tells that an event happened at the beginning?",
+          "options": [
+            "First",
+            "Finally",
+            "Yesterday evening",
+            "Never"
+          ],
+          "correct_index": 0,
+          "explanation": "“First” introduces the beginning of a sequence."
+        },
+        {
+          "key": "riddle-purpose",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Riddles",
+          "learning_outcome": "Participate in familiar riddles and word play.",
+          "concept": "Riddles",
+          "difficulty": "easy",
+          "question": "What do you try to find when someone tells a riddle?",
+          "options": [
+            "The answer",
+            "A football",
+            "A meal",
+            "A pencil mark"
+          ],
+          "correct_index": 0,
+          "explanation": "A riddle gives clues that listeners use to find an answer."
+        },
+        {
+          "key": "song-language",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Songs",
+          "learning_outcome": "Join in culturally appropriate songs in the local language.",
+          "concept": "Songs",
+          "difficulty": "easy",
+          "question": "What helps a group sing a familiar song together?",
+          "options": [
+            "Listening to the words and rhythm",
+            "Everyone singing a different song",
+            "Covering their ears",
+            "Leaving before it begins"
+          ],
+          "correct_index": 0,
+          "explanation": "Listening to the words and rhythm helps the group sing together."
+        },
+        {
+          "key": "oral-source",
+          "strand": "Culture",
+          "sub_strand": "Community Knowledge",
+          "learning_outcome": "Recognise community members as sources of language and cultural knowledge.",
+          "concept": "Community knowledge",
+          "difficulty": "easy",
+          "question": "Who can help a learner understand an old community story?",
+          "options": [
+            "A knowledgeable elder",
+            "A traffic light",
+            "An empty chair",
+            "A closed gate"
+          ],
+          "correct_index": 0,
+          "explanation": "A knowledgeable elder may explain community stories and their meanings."
+        },
+        {
+          "key": "respect-language",
+          "strand": "Culture",
+          "sub_strand": "Language Appreciation",
+          "learning_outcome": "Show pride and respect when using a home or community language.",
+          "concept": "Language appreciation",
+          "difficulty": "easy",
+          "question": "Which action shows respect for a community language?",
+          "options": [
+            "Learning and using it politely",
+            "Mocking its speakers",
+            "Calling it useless",
+            "Stopping others from speaking it"
+          ],
+          "correct_index": 0,
+          "explanation": "Learning and using a language respectfully helps value it."
+        },
+        {
+          "key": "name-meaning",
+          "strand": "Culture",
+          "sub_strand": "Naming",
+          "learning_outcome": "Recognise that names may carry cultural meaning.",
+          "concept": "Names",
+          "difficulty": "easy",
+          "question": "What is a good way to learn the meaning of a traditional name?",
+          "options": [
+            "Ask a knowledgeable family or community member",
+            "Guess and insist you are right",
+            "Make fun of the name",
+            "Change it without asking"
+          ],
+          "correct_index": 0,
+          "explanation": "Knowledgeable family or community members can explain a name’s meaning and context."
+        },
+        {
+          "key": "retell-main-event",
+          "strand": "Listening and Speaking",
+          "sub_strand": "Oral Narratives",
+          "learning_outcome": "Identify a main event after listening to a short story.",
+          "concept": "Story comprehension",
+          "difficulty": "easy",
+          "question": "After listening to a story, which question helps you retell it?",
+          "options": [
+            "What happened?",
+            "What colour is silence?",
+            "How heavy is a song?",
+            "Where is tomorrow stored?"
+          ],
+          "correct_index": 0,
+          "explanation": "Asking what happened helps identify and retell the story’s events."
+        },
+        {
+          "key": "preserve-language",
+          "strand": "Culture",
+          "sub_strand": "Language Appreciation",
+          "learning_outcome": "Identify ways of sustaining a community language.",
+          "concept": "Language preservation",
+          "difficulty": "easy",
+          "question": "Which action helps a language continue to be used?",
+          "options": [
+            "Speaking it with children and recording stories",
+            "Forbidding every speaker to use it",
+            "Destroying written words",
+            "Refusing to learn any greeting"
+          ],
+          "correct_index": 0,
+          "explanation": "Using the language with younger speakers and preserving stories supports its continuation."
+        }
+      ]
+    }
+  ]
+}

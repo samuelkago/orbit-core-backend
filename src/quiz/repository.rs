@@ -6,7 +6,7 @@ use super::model::*;
 use crate::error::AppResult;
 
 const QUIZ_COLS: &str = "q.id, q.title, q.description, q.grade_id, q.subject_id, q.topic_id, q.difficulty,
-    q.is_free, q.time_limit_seconds, q.pass_percentage, q.is_published, q.created_by, q.created_at,
+    q.is_free, q.time_limit_seconds, q.pass_percentage, q.is_published, q.archived_at, q.created_by, q.created_at,
     q.updated_at,
     (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id) AS question_count";
 
@@ -36,6 +36,7 @@ pub async fn list_quizzes<'e>(
            AND ($3::uuid IS NULL OR q.topic_id   = $3)
            AND ($4::bool IS NULL OR q.is_published = $4)
            AND ($5::uuid[] IS NULL OR q.subject_id = ANY($5))
+           AND q.archived_at IS NULL
          ORDER BY q.created_at, q.id
          LIMIT $6 OFFSET $7"
     ))
@@ -57,7 +58,8 @@ pub async fn count_quizzes<'e>(ex: impl PgExecutor<'e>, f: &QuizFilter) -> AppRe
            AND ($2::uuid IS NULL OR q.subject_id = $2)
            AND ($3::uuid IS NULL OR q.topic_id = $3)
            AND ($4::bool IS NULL OR q.is_published = $4)
-           AND ($5::uuid[] IS NULL OR q.subject_id = ANY($5))",
+           AND ($5::uuid[] IS NULL OR q.subject_id = ANY($5))
+           AND q.archived_at IS NULL",
     )
     .bind(f.grade_id)
     .bind(f.subject_id)
@@ -163,7 +165,8 @@ pub async fn next_unattempted_quiz<'e>(
 ) -> AppResult<Option<QuizRecord>> {
     Ok(sqlx::query_as::<_, QuizRecord>(&format!(
         "SELECT {QUIZ_COLS} FROM quizzes q
-         WHERE q.is_published AND q.is_free AND q.grade_id = $2 AND q.subject_id = ANY($3)
+         WHERE q.is_published AND q.archived_at IS NULL AND q.is_free
+           AND q.grade_id = $2 AND q.subject_id = ANY($3)
            AND NOT EXISTS (SELECT 1 FROM quiz_attempts a
                            WHERE a.user_id = $1 AND a.quiz_id = q.id AND a.status = 'submitted')
          ORDER BY q.created_at, q.id LIMIT 1"
@@ -181,7 +184,7 @@ pub async fn first_published_quiz<'e>(
     subject_ids: &[Uuid],
 ) -> AppResult<Option<QuizRecord>> {
     Ok(sqlx::query_as::<_, QuizRecord>(&format!(
-        "SELECT {QUIZ_COLS} FROM quizzes q WHERE q.is_published AND q.is_free
+        "SELECT {QUIZ_COLS} FROM quizzes q WHERE q.is_published AND q.archived_at IS NULL AND q.is_free
            AND q.grade_id = $1 AND q.subject_id = ANY($2)
          ORDER BY q.created_at, q.id LIMIT 1"
     ))

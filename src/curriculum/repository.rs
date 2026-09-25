@@ -23,7 +23,7 @@ pub async fn list_subjects_for_grade<'e>(ex: impl PgExecutor<'e>, grade_id: Uuid
     Ok(sqlx::query_as::<_, Subject>(
         "SELECT s.id, s.name, s.code, s.description, s.created_at
          FROM subjects s JOIN grade_subjects gs ON gs.subject_id = s.id
-         WHERE gs.grade_id = $1 ORDER BY s.name",
+         WHERE gs.grade_id = $1 AND gs.is_active = TRUE ORDER BY s.name",
     )
     .bind(grade_id)
     .fetch_all(ex)
@@ -81,17 +81,23 @@ pub async fn insert_subject<'e>(
 }
 
 pub async fn link_subject_to_grade<'e>(ex: impl PgExecutor<'e>, grade_id: Uuid, subject_id: Uuid) -> AppResult<()> {
-    sqlx::query("INSERT INTO grade_subjects (grade_id, subject_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(grade_id)
-        .bind(subject_id)
-        .execute(ex)
-        .await?;
+    sqlx::query(
+        "INSERT INTO grade_subjects (grade_id, subject_id, is_active) VALUES ($1, $2, TRUE)
+         ON CONFLICT (grade_id, subject_id) DO UPDATE SET is_active = TRUE",
+    )
+    .bind(grade_id)
+    .bind(subject_id)
+    .execute(ex)
+    .await?;
     Ok(())
 }
 
 pub async fn is_subject_in_grade<'e>(ex: impl PgExecutor<'e>, grade_id: Uuid, subject_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM grade_subjects WHERE grade_id = $1 AND subject_id = $2)",
+        "SELECT EXISTS (
+            SELECT 1 FROM grade_subjects
+            WHERE grade_id = $1 AND subject_id = $2 AND is_active = TRUE
+         )",
     )
     .bind(grade_id)
     .bind(subject_id)

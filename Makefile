@@ -8,7 +8,7 @@ REPO_ROOT := $(abspath $(dir $(MAKEFILE_PATH))/..)
 PRODUCTION_ENV := $(REPO_ROOT)/.env.production
 PRODUCTION_COMPOSE := $(REPO_ROOT)/compose.api.production.yaml
 
-.PHONY: help db-check migrate run build test lint fmt schema seed seed-generate demo-users demo-seed smoke deploy logs
+.PHONY: help db-check migrate run build test lint fmt schema seed seed-generate quiz-validate demo-users demo-seed smoke deploy logs
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' "$(MAKEFILE_PATH)" | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -38,11 +38,14 @@ fmt: ## Format code
 schema: ## Regenerate docs/schema.graphql from the code
 	cargo run -q --bin export-schema > docs/schema.graphql
 
-seed: ## Apply migrations and seed curriculum plus demo learners using Rust
+seed: ## Apply migrations and seed demo learners using Rust
 	cargo run --bin seed_demo_users
 
 seed-generate: ## Regenerate the deterministic all-grade CBC/CBE SQL seed
 	python3 scripts/gen_cbc_curriculum_seed.py > seeds/cbc_all_grades.sql
+
+quiz-validate: ## Validate the Grade 1 KICD-aligned quiz JSON
+	python3 scripts/validate_quiz_json.py content/quizzes/grade-1-kicd.json
 
 demo-users: seed ## Alias for the complete Rust demo seed
 

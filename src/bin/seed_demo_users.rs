@@ -8,19 +8,6 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect(&cfg.database_url, cfg.db_max_connections).await?;
     sqlx::migrate!().run(&pool).await?;
 
-    sqlx::raw_sql(include_str!("../../seeds/cbc_all_grades.sql"))
-        .execute(&pool)
-        .await
-        .context("seed all-grade CBC/CBE starter catalogue")?;
-
-    // `raw_sql` intentionally supports the seed file's multiple statements and
-    // transaction. Keeping the SQL as the single curriculum source avoids a
-    // second implementation while removing the external `psql` dependency.
-    sqlx::raw_sql(include_str!("../../seeds/demo_grade4_math.sql"))
-        .execute(&pool)
-        .await
-        .context("seed Grade 4 Maths curriculum")?;
-
     let password_hash = hash_password("OrbitDemo123!".to_owned()).await?;
 
     for (email, first_name, tier, xp, level) in [
@@ -74,9 +61,8 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     }
 
-    println!("CBC/CBE starter catalogue ready: 12 grades, 144 grade-subject quizzes, 432 questions");
-    println!("Grade 4 Mathematics extension ready: 3 topics, 10 concepts, 50 questions, 5 quizzes");
-    println!("Starter questions require teacher/editor review before classroom use.");
+    println!("KICD-aligned grades and active subject mappings ready through migrations.");
+    println!("Placeholder quizzes are not reseeded; use the reviewed JSON content pipeline.");
     println!("Demo learners ready (password: OrbitDemo123!):");
     println!("  free.student@orbit.local      [free]");
     println!("  premium.student@orbit.local   [premium]");

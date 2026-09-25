@@ -204,12 +204,14 @@ pub async fn save_learning_profile(
     grade_id: Uuid,
     subject_ids: &[Uuid],
 ) -> AppResult<()> {
-    let valid_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM grade_subjects WHERE grade_id = $1 AND subject_id = ANY($2)")
-            .bind(grade_id)
-            .bind(subject_ids)
-            .fetch_one(&mut *conn)
-            .await?;
+    let valid_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM grade_subjects
+             WHERE grade_id = $1 AND subject_id = ANY($2) AND is_active = TRUE",
+    )
+    .bind(grade_id)
+    .bind(subject_ids)
+    .fetch_one(&mut *conn)
+    .await?;
     if valid_count != subject_ids.len() as i64 {
         return Err(crate::error::AppError::validation("one or more subjects are not offered in this grade"));
     }

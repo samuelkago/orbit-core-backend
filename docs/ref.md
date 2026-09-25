@@ -9,7 +9,7 @@ One-page cheat sheet. Deeper material: [system-design.md](system-design.md) ·
 |---|---|
 | Check local PostgreSQL | `make db-check` |
 | Run the API (applies migrations on boot) | `make run`  → http://localhost:7777/graphql |
-| Load all-grade starter content and demo users | `make seed` or `cargo run --bin seed_demo_users` |
+| Apply migrations and load demo users | `make seed` or `cargo run --bin seed_demo_users` |
 | Regenerate the deterministic CBC/CBE SQL seed | `make seed-generate` |
 | End-to-end check against a running server | `make smoke` |
 | All tests (needs PostgreSQL) | `make test` |

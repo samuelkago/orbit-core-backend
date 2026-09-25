@@ -45,6 +45,9 @@ PostgreSQL 16 · migrations in [`../migrations`](../migrations) (embedded in the
 | `0004_attempts` | `quiz_attempts`, `quiz_answers` | `result_summary` JSONB snapshot |
 | `0005_learning_gamification` | `learner_mastery`, `xp_transactions`, `learner_streaks`, `daily_usage` | |
 | `0011_monthly_subscriptions` | monthly expiry on `users`; entitlement window on `payments` | existing Premium users receive one month during migration |
+| `0022_archive_existing_quizzes` | `quizzes.archived_at` | preserves attempts while removing placeholder quizzes from learner discovery |
+| `0023_align_all_kicd_subject_mappings` | `grade_subjects.is_active` | installs KICD-aligned mappings; legacy links remain inactive for foreign-key history |
+| `0024_complete_kicd_subject_mappings` | (data only) | immutable follow-up that completes canonical subjects and rebuilds active mappings |
 | `0006_reference_data` | (data only) | Grades 1-6, subjects Mathematics/English/Science, all linked |
 
 ## Integrity enforced by the database itself

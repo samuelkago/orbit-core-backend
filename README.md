@@ -66,11 +66,11 @@ Prices use the currency's smallest unit: `20000` means KES 200. The resource pay
 Create the local database first and set `DATABASE_URL`; `make run` applies migrations.
 Every normal API startup runs all pending embedded migrations before binding port 7777.
 To migrate without starting the server, run `make migrate` or `cargo run --bin migrate`.
-`make seed` (or `cargo run --bin seed_demo_users`) applies migrations and loads all
-demo data through SQLx, without requiring `psql` or Docker. The broad catalogue covers
-Grades 1–12 with one three-question foundations quiz for each of 144 grade-subject
-pairings. These starter questions require teacher/editor review against official KICD
-designs before classroom use. Regenerate the deterministic SQL with `make seed-generate`.
+`make seed` (or `cargo run --bin seed_demo_users`) applies migrations and loads the
+demo learner accounts through SQLx, without requiring `psql` or Docker. Current KICD
+grade-subject mappings are installed by migrations. Placeholder quizzes are deliberately
+not reseeded after archival. `make seed-generate` regenerates an unpublished draft SQL
+catalogue for development only; reviewed releases must use the curriculum content pipeline.
 
 Both demo learners use password `OrbitDemo123!`: `free.student@orbit.local`
 has the normal daily/free-content restrictions, while `premium.student@orbit.local`
@@ -177,6 +177,7 @@ make lint                   # cargo fmt --check + clippy -D warnings
 | [docs/graphql-queries.md](docs/graphql-queries.md) | copy-paste queries/mutations for every endpoint (validated against the schema in tests) |
 | [docs/database.md](docs/database.md) | ERD, constraints, indexes, migration workflow |
 | [docs/curriculum-content-pipeline.md](docs/curriculum-content-pipeline.md) | curriculum hierarchy, question standards, review and deterministic seed pipeline |
+| [docs/kicd-curriculum-memory.md](docs/kicd-curriculum-memory.md) | official KICD design catalogue, source context and Grade 1 authoring rules |
 | [docs/decisions.md](docs/decisions.md) | ADRs and deviations from the original spec |
 | [docs/schema.graphql](docs/schema.graphql) | generated SDL (`make schema`) |
 

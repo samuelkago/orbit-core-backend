@@ -62,7 +62,10 @@ impl QuizService {
     }
 
     pub async fn get_published(&self, id: Uuid) -> AppResult<QuizRecord> {
-        repository::get_quiz(&self.pool, id).await?.filter(|q| q.is_published).ok_or(AppError::NotFound("quiz"))
+        repository::get_quiz(&self.pool, id)
+            .await?
+            .filter(|q| q.is_published && q.archived_at.is_none())
+            .ok_or(AppError::NotFound("quiz"))
     }
 
     pub async fn get_any(&self, id: Uuid) -> AppResult<QuizRecord> {

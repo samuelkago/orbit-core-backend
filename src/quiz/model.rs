@@ -24,6 +24,7 @@ pub struct QuizRecord {
     pub time_limit_seconds: Option<i32>,
     pub pass_percentage: i32,
     pub is_published: bool,
+    pub archived_at: Option<DateTime<Utc>>,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
