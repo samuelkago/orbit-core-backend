@@ -19,6 +19,7 @@ pub struct Services {
     pub dashboard: DashboardService,
     pub payments: PaymentService,
     pub resources: ResourceService,
+    pub email: EmailService,
 }
 
 impl Services {
@@ -32,18 +33,11 @@ impl Services {
             cfg.s3_force_path_style,
             cfg.s3_download_expiry_secs,
         );
+        let email =
+            EmailService::new(cfg.ferry_api_base_url.clone(), cfg.ferry_api_key.clone(), cfg.ferry_from_email.clone());
         Self {
             admin: AdminService::new(pool.clone()),
-            users: UserService::new(
-                pool.clone(),
-                jwt,
-                cfg.google_client_id.clone(),
-                EmailService::new(
-                    cfg.ferry_api_base_url.clone(),
-                    cfg.ferry_api_key.clone(),
-                    cfg.ferry_from_email.clone(),
-                ),
-            ),
+            users: UserService::new(pool.clone(), jwt, cfg.google_client_id.clone(), email.clone()),
             curriculum: CurriculumService::new(pool.clone()),
             questions: QuestionService::new(pool.clone()),
             quizzes: QuizService::new(pool.clone(), cfg.free_quizzes_per_day),
@@ -54,6 +48,7 @@ impl Services {
                 cfg.paystack_callback_url.clone(),
             ),
             resources: ResourceService::new(pool, storage),
+            email,
         }
     }
 }

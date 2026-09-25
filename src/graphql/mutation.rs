@@ -116,9 +116,37 @@ impl AuthMutation {
     ) -> Result<ResourcePaymentConfirmation, ApiError> {
         let mut confirmation = services(ctx).payments.verify_resource(&reference, Some(&email)).await?;
         if confirmation.has_access {
-            confirmation.download_url = Some(services(ctx).resources.download_purchase(&reference, &email).await?.url);
+            let download = services(ctx).resources.download_purchase(&reference, &email).await?;
+            confirmation.download_url = Some(download.url.clone());
+            let receipt = services(ctx).resources.purchase_receipt(&reference, &email).await?;
+            let email_service = services(ctx).email.clone();
+            let purchase_email = crate::email::ResourcePurchaseEmail {
+                to: receipt.buyer_email,
+                resource_title: receipt.resource_title,
+                subject: receipt.subject,
+                order_id: receipt.reference,
+                purchase_date: receipt.paid_at.unwrap_or_else(chrono::Utc::now).to_rfc3339(),
+                link_expiry: download.expires_at.to_rfc3339(),
+                payment_method: receipt.payment_method.unwrap_or_else(|| "Paystack".into()),
+                amount_paid: format_amount(receipt.amount, &receipt.currency),
+                grade_level: receipt.grade_level,
+                download_url: download.url,
+            };
+            tokio::spawn(async move {
+                if let Err(error) = email_service.send_resource_purchase(&purchase_email).await {
+                    tracing::warn!(%error, reference = %purchase_email.order_id, "resource purchase email could not be sent");
+                }
+            });
         }
         Ok(confirmation.into())
+    }
+}
+
+fn format_amount(amount: i64, currency: &str) -> String {
+    if amount % 100 == 0 {
+        format!("{} {}", currency, amount / 100)
+    } else {
+        format!("{} {:.2}", currency, amount as f64 / 100.0)
     }
 }
 

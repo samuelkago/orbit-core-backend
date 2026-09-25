@@ -3,8 +3,8 @@ use uuid::Uuid;
 
 use super::{
     model::{
-        CreateResourceCmd, LearningResource, ResourceDownload, ResourceFilter, ResourceUpload, ResourceView,
-        UpdateResourceCmd,
+        CreateResourceCmd, LearningResource, ResourceDownload, ResourceFilter, ResourcePurchaseReceipt, ResourceUpload,
+        ResourceView, UpdateResourceCmd,
     },
     repository,
 };
@@ -170,6 +170,25 @@ impl ResourceService {
         let object_key = object_key.ok_or(AppError::NotFound("completed purchase"))?;
         let (url, expires_at) = self.storage.presign_get(&object_key)?;
         Ok(ResourceDownload { url, expires_at })
+    }
+
+    pub async fn purchase_receipt(&self, reference: &str, buyer_email: &str) -> AppResult<ResourcePurchaseReceipt> {
+        sqlx::query_as::<_, ResourcePurchaseReceipt>(
+            "SELECT p.buyer_email, p.reference, p.amount, p.currency, p.paid_at,
+                    p.provider_response->>'channel' AS payment_method,
+                    r.source_title AS resource_title, s.name AS subject, g.name AS grade_level
+             FROM payments p
+             JOIN learning_resources r ON r.id=p.resource_id
+             JOIN subjects s ON s.id=r.subject_id
+             JOIN grades g ON g.id=r.grade_id
+             WHERE p.reference=$1 AND lower(p.buyer_email)=lower($2)
+               AND p.product_type='learning_resource' AND p.status='success'",
+        )
+        .bind(reference)
+        .bind(buyer_email.trim())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(AppError::NotFound("completed purchase"))
     }
 
     pub async fn grant(&self, user_id: Uuid, resource_id: Uuid) -> AppResult<()> {

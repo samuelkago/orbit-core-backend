@@ -86,3 +86,16 @@ pub struct ResourceUpload {
     pub content_type: String,
     pub expires_at: DateTime<Utc>,
 }
+
+#[derive(Debug, FromRow)]
+pub struct ResourcePurchaseReceipt {
+    pub buyer_email: String,
+    pub reference: String,
+    pub amount: i64,
+    pub currency: String,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub payment_method: Option<String>,
+    pub resource_title: String,
+    pub subject: String,
+    pub grade_level: String,
+}

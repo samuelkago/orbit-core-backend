@@ -33,6 +33,33 @@ struct WelcomeData<'a> {
     first_name: &'a str,
 }
 
+#[derive(Debug, Clone)]
+pub struct ResourcePurchaseEmail {
+    pub to: String,
+    pub resource_title: String,
+    pub subject: String,
+    pub order_id: String,
+    pub purchase_date: String,
+    pub link_expiry: String,
+    pub payment_method: String,
+    pub amount_paid: String,
+    pub grade_level: String,
+    pub download_url: String,
+}
+
+#[derive(Serialize)]
+struct ResourcePurchaseData<'a> {
+    resource_title: &'a str,
+    subject: &'a str,
+    order_id: &'a str,
+    purchase_date: &'a str,
+    link_expiry: &'a str,
+    payment_method: &'a str,
+    amount_paid: &'a str,
+    grade_level: &'a str,
+    download_url: &'a str,
+}
+
 impl EmailService {
     pub fn new(base_url: Option<String>, api_key: Option<String>, from: String) -> Self {
         let config = base_url.zip(api_key).map(|(base_url, api_key)| FerryConfig {
@@ -63,6 +90,37 @@ impl EmailService {
             .map_err(|error| AppError::Internal(format!("Ferry welcome email request failed: {error}")))?
             .error_for_status()
             .map_err(|error| AppError::Internal(format!("Ferry welcome email was rejected: {error}")))?;
+        Ok(())
+    }
+
+    pub async fn send_resource_purchase(&self, purchase: &ResourcePurchaseEmail) -> AppResult<()> {
+        let Some(config) = &self.config else { return Ok(()) };
+        let payload = serde_json::json!({
+            "from": config.from,
+            "to": purchase.to,
+            "template_slug": "resource-purchase-magic-link",
+            "data": ResourcePurchaseData {
+                resource_title: &purchase.resource_title,
+                subject: &purchase.subject,
+                order_id: &purchase.order_id,
+                purchase_date: &purchase.purchase_date,
+                link_expiry: &purchase.link_expiry,
+                payment_method: &purchase.payment_method,
+                amount_paid: &purchase.amount_paid,
+                grade_level: &purchase.grade_level,
+                download_url: &purchase.download_url,
+            },
+            "idempotency_key": format!("orbit-resource-purchase-{}", purchase.order_id),
+        });
+        self.client
+            .post(&config.endpoint)
+            .header("X-API-Key", &config.api_key)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|error| AppError::Internal(format!("Ferry purchase email request failed: {error}")))?
+            .error_for_status()
+            .map_err(|error| AppError::Internal(format!("Ferry purchase email was rejected: {error}")))?;
         Ok(())
     }
 }
