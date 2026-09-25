@@ -4,8 +4,9 @@ use sqlx::PgPool;
 
 use crate::{
     admin::service::AdminService, auth::JwtService, config::Config, curriculum::service::CurriculumService,
-    dashboard::DashboardService, payment::service::PaymentService, question::service::QuestionService,
-    quiz::service::QuizService, resource::service::ResourceService, storage::ObjectStorage, user::service::UserService,
+    dashboard::DashboardService, email::EmailService, payment::service::PaymentService,
+    question::service::QuestionService, quiz::service::QuizService, resource::service::ResourceService,
+    storage::ObjectStorage, user::service::UserService,
 };
 
 #[derive(Clone)]
@@ -33,7 +34,16 @@ impl Services {
         );
         Self {
             admin: AdminService::new(pool.clone()),
-            users: UserService::new(pool.clone(), jwt, cfg.google_client_id.clone()),
+            users: UserService::new(
+                pool.clone(),
+                jwt,
+                cfg.google_client_id.clone(),
+                EmailService::new(
+                    cfg.ferry_api_base_url.clone(),
+                    cfg.ferry_api_key.clone(),
+                    cfg.ferry_from_email.clone(),
+                ),
+            ),
             curriculum: CurriculumService::new(pool.clone()),
             questions: QuestionService::new(pool.clone()),
             quizzes: QuizService::new(pool.clone(), cfg.free_quizzes_per_day),

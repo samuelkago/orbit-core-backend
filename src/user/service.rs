@@ -15,6 +15,7 @@ use crate::{
         jwt::{JwtService, TokenKind, TokenPair},
         password,
     },
+    email::EmailService,
     error::{AppError, AppResult},
     validation,
 };
@@ -35,15 +36,17 @@ pub struct UserService {
     /// password" take the same time (mitigates user enumeration by timing).
     dummy_hash: Arc<OnceCell<String>>,
     google: Option<GoogleTokenVerifier>,
+    email: EmailService,
 }
 
 impl UserService {
-    pub fn new(pool: PgPool, jwt: JwtService, google_client_id: Option<String>) -> Self {
+    pub fn new(pool: PgPool, jwt: JwtService, google_client_id: Option<String>, email: EmailService) -> Self {
         Self {
             pool,
             jwt,
             dummy_hash: Arc::new(OnceCell::new()),
             google: google_client_id.map(GoogleTokenVerifier::new),
+            email,
         }
     }
 
@@ -69,6 +72,8 @@ impl UserService {
         })?;
         repository::assign_role(&mut *tx, user.id, ROLE_LEARNER).await?;
         tx.commit().await?;
+
+        self.send_welcome(&user);
 
         let roles = vec![ROLE_LEARNER.to_string()];
         let tokens = self.jwt.issue_pair(user.id, &roles)?;
@@ -114,45 +119,50 @@ impl UserService {
             .unwrap_or_else(|| derive_display_name(&first_name, &last_name, &None, &email));
 
         let mut tx = self.pool.begin().await?;
-        let user = if let Some(user) = repository::find_by_identity(&mut *tx, "google", &identity.subject).await? {
-            user
-        } else if let Some(user) = repository::find_by_email(&mut *tx, &email).await? {
-            if !identity.email_is_authoritative {
-                return Err(AppError::Conflict(
-                    "an account already uses this email; sign in to that account before linking Google".into(),
-                ));
-            }
-            repository::link_identity(
-                &mut *tx,
-                user.id,
-                "google",
-                &identity.subject,
-                &email,
-                identity.picture_url.as_deref(),
-            )
-            .await?;
-            user
-        } else {
-            let user =
-                repository::insert_external_user(&mut *tx, &email, &first_name, &last_name, &display_name).await?;
-            repository::link_identity(
-                &mut *tx,
-                user.id,
-                "google",
-                &identity.subject,
-                &email,
-                identity.picture_url.as_deref(),
-            )
-            .await?;
-            repository::assign_role(&mut *tx, user.id, ROLE_LEARNER).await?;
-            user
-        };
+        let (user, is_new) =
+            if let Some(user) = repository::find_by_identity(&mut *tx, "google", &identity.subject).await? {
+                (user, false)
+            } else if let Some(user) = repository::find_by_email(&mut *tx, &email).await? {
+                if !identity.email_is_authoritative {
+                    return Err(AppError::Conflict(
+                        "an account already uses this email; sign in to that account before linking Google".into(),
+                    ));
+                }
+                repository::link_identity(
+                    &mut *tx,
+                    user.id,
+                    "google",
+                    &identity.subject,
+                    &email,
+                    identity.picture_url.as_deref(),
+                )
+                .await?;
+                (user, false)
+            } else {
+                let user =
+                    repository::insert_external_user(&mut *tx, &email, &first_name, &last_name, &display_name).await?;
+                repository::link_identity(
+                    &mut *tx,
+                    user.id,
+                    "google",
+                    &identity.subject,
+                    &email,
+                    identity.picture_url.as_deref(),
+                )
+                .await?;
+                repository::assign_role(&mut *tx, user.id, ROLE_LEARNER).await?;
+                (user, true)
+            };
         if user.status != "active" {
             return Err(AppError::Forbidden("this account is not active".into()));
         }
         repository::mark_email_verified(&mut *tx, user.id).await?;
         repository::assign_role(&mut *tx, user.id, ROLE_LEARNER).await?;
         tx.commit().await?;
+
+        if is_new {
+            self.send_welcome(&user);
+        }
 
         let user = repository::find_by_id(&self.pool, user.id).await?.ok_or(AppError::NotFound("user"))?;
         let roles = repository::roles_for_user(&self.pool, user.id).await?;
@@ -248,6 +258,24 @@ impl UserService {
 
     async fn dummy_hash(&self) -> AppResult<String> {
         self.dummy_hash.get_or_try_init(|| password::hash_password("dummy-password-for-timing".into())).await.cloned()
+    }
+
+    fn send_welcome(&self, user: &UserRecord) {
+        let email = self.email.clone();
+        let user_id = user.id;
+        let to = user.email.clone();
+        let name = user
+            .first_name
+            .as_deref()
+            .or(user.display_name.as_deref())
+            .or(user.username.as_deref())
+            .unwrap_or("Learner")
+            .to_string();
+        tokio::spawn(async move {
+            if let Err(error) = email.send_welcome(user_id, &to, &name).await {
+                tracing::warn!(%error, %user_id, "welcome email could not be sent");
+            }
+        });
     }
 }
 

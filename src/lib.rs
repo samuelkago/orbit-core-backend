@@ -13,6 +13,7 @@ pub mod config;
 pub mod curriculum;
 pub mod dashboard;
 pub mod db;
+pub mod email;
 pub mod error;
 pub mod gamification;
 pub mod graphql;

@@ -80,6 +80,22 @@ New learners complete `completeOnboarding` with one grade and one or more subjec
 The API then scopes catalogue queries, dashboard recommendations, and direct quiz starts
 to that profile; client-provided filters cannot broaden a learner's curriculum access.
 
+## Welcome emails
+
+Configure Ferry on the API to send the `welcome` template after password or first-time
+Google registration:
+
+```bash
+FERRY_API_BASE_URL=https://your-ferry-host.example
+FERRY_API_KEY=your-ferry-api-key
+FERRY_FROM_EMAIL=ferry@avaberg.co.ke
+```
+
+Both the base URL and API key must be set together. Leave both blank to disable email
+sending locally. Delivery failures are logged and do not roll back a successfully
+created account. The stable user-based idempotency key prevents duplicate welcome
+messages when a delivery is retried.
+
 ## Google sign-in
 
 Create a Google OAuth client with application type **Web application**, then set the
