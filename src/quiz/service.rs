@@ -37,20 +37,37 @@ const MAX_QUESTIONS_PER_QUIZ: usize = 100;
 pub struct QuizService {
     pool: PgPool,
     free_quizzes_per_day: i32,
+    unlock: UnlockPolicy,
 }
 
 impl QuizService {
-    pub fn new(pool: PgPool, free_quizzes_per_day: i32) -> Self {
-        Self { pool, free_quizzes_per_day }
+    pub fn new(pool: PgPool, free_quizzes_per_day: i32, unlock: UnlockPolicy) -> Self {
+        Self { pool, free_quizzes_per_day, unlock }
     }
 
     // =============================================================================
     // Catalogue
     // =============================================================================
 
-    pub async fn list_published(&self, mut filter: QuizFilter, limit: i64, offset: i64) -> AppResult<Vec<QuizRecord>> {
-        filter.is_published = Some(true);
-        repository::list_quizzes(&self.pool, &filter, limit, offset).await
+    /// Quizzes the learner may see now: published, and unlocked by their progress.
+    pub async fn list_published(
+        &self,
+        user_id: Uuid,
+        filter: QuizFilter,
+        limit: i64,
+        offset: i64,
+    ) -> AppResult<Vec<QuizRecord>> {
+        repository::list_unlocked_quizzes(&self.pool, user_id, self.unlock, &filter, limit, offset).await
+    }
+
+    /// Per-subject unlock state for the learner's grade, for "N more quizzes unlock when you finish one" hints.
+    pub async fn unlock_summary(&self, user_id: Uuid) -> AppResult<(UnlockPolicy, Vec<SubjectUnlockRecord>)> {
+        let Some(profile) = user_repo::learning_profile(&self.pool, user_id).await? else {
+            return Ok((self.unlock, Vec::new()));
+        };
+        let rows =
+            repository::unlock_summary(&self.pool, user_id, self.unlock, profile.grade_id, &profile.subject_ids).await?;
+        Ok((self.unlock, rows))
     }
 
     pub async fn list_admin(&self, filter: QuizFilter, limit: i64, offset: i64) -> AppResult<Vec<QuizRecord>> {
@@ -66,6 +83,16 @@ impl QuizService {
             .await?
             .filter(|q| q.is_published && q.archived_at.is_none())
             .ok_or(AppError::NotFound("quiz"))
+    }
+
+    /// A published quiz, but only if this learner has unlocked it. Locked quizzes look
+    /// exactly like missing ones so the catalogue cannot be probed.
+    pub async fn get_unlocked(&self, user_id: Uuid, id: Uuid) -> AppResult<QuizRecord> {
+        let quiz = self.get_published(id).await?;
+        if !repository::is_quiz_unlocked(&self.pool, user_id, self.unlock, id).await? {
+            return Err(AppError::NotFound("quiz"));
+        }
+        Ok(quiz)
     }
 
     pub async fn get_any(&self, id: Uuid) -> AppResult<QuizRecord> {
@@ -155,7 +182,7 @@ impl QuizService {
     /// Start a quiz, or resume the learner's in-progress attempt for it.
     /// Resuming does not consume a daily free-quiz slot.
     pub async fn start(&self, user_id: Uuid, quiz_id: Uuid) -> AppResult<AttemptRecord> {
-        let quiz = self.get_published(quiz_id).await?;
+        let quiz = self.get_unlocked(user_id, quiz_id).await?;
         let user = user_repo::find_by_id(&self.pool, user_id).await?.ok_or(AppError::NotFound("user"))?;
         let profile = user_repo::learning_profile(&self.pool, user_id)
             .await?

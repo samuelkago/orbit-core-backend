@@ -27,6 +27,9 @@ pub fn test_config(free_quizzes_per_day: i32) -> Config {
         paystack_secret_key: None,
         paystack_callback_url: "http://localhost:7777/payments/paystack/callback".into(),
         web_app_url: "http://localhost:3000".into(),
+        ferry_api_base_url: None,
+        ferry_api_key: None,
+        ferry_from_email: "orbit@example.test".into(),
         cors_allowed_origins: vec!["http://localhost:3000".into()],
         enable_playground: true,
         enable_introspection: true,
@@ -42,6 +45,10 @@ pub fn test_config(free_quizzes_per_day: i32) -> Config {
         s3_secret_key: None,
         s3_force_path_style: true,
         s3_download_expiry_secs: 300,
+        forge_service_key: Some("test-forge-service-key-0123456789".into()),
+        forge_coach_url: None,
+        quiz_unlock_initial: 3,
+        quiz_unlock_per_completion: 2,
     }
 }
 

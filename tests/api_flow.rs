@@ -181,7 +181,8 @@ async fn full_learner_journey(pool: PgPool) {
         exec(&schema, None, REGISTER, json!({"input": {"email": "sam@example.com", "password": "password-123"}})).await;
     assert_eq!(err_code(&dup), "CONFLICT");
 
-    let anon = exec(&schema, None, "{ grades { id } }", json!({})).await;
+    // `grades` is public (it feeds sign-up), so use a learner-only query for the anonymous check.
+    let anon = exec(&schema, None, "{ quizzes { id } }", json!({})).await;
     assert_eq!(err_code(&anon), "UNAUTHENTICATED");
 
     let forbidden =

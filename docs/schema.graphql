@@ -43,6 +43,12 @@ type AdminOption {
 	isCorrect: Boolean!
 }
 
+type AdminOtpChallenge {
+	challengeId: ID!
+	expiresIn: Int!
+	maskedEmail: String!
+}
+
 type AdminPayment {
 	id: ID!
 	userId: ID
@@ -317,11 +323,6 @@ type Dashboard {
 	continueLearning: ContinueLearning
 }
 
-type WeeklyGoal {
-	completed: Int!
-	target: Int!
-}
-
 """
 Implement the DateTime<Utc> scalar
 
@@ -335,6 +336,80 @@ enum Difficulty {
 	HARD
 }
 
+enum DraftReviewAction {
+	APPROVE
+	REJECT
+	NEEDS_EDIT
+	RESUBMIT
+}
+
+enum DraftStatus {
+	PENDING_REVIEW
+	APPROVED
+	REJECTED
+	NEEDS_EDIT
+}
+
+type ForgeJob {
+	id: ID!
+	"""
+	`generate` or `ingest`.
+	"""
+	kind: String!
+	params: JSON!
+	"""
+	`queued`, `running`, `succeeded`, `failed` or `cancelled`.
+	"""
+	status: String!
+	cancelRequested: Boolean!
+	progressDone: Int!
+	progressTotal: Int!
+	message: String
+	result: JSON
+	error: String
+	createdAt: DateTime!
+	startedAt: DateTime
+	finishedAt: DateTime
+}
+
+enum ForgeJobKind {
+	"""
+	Write a quiz draft from the indexed documents.
+	"""
+	GENERATE
+	"""
+	(Re)read the document bucket into the search index.
+	"""
+	INGEST
+}
+
+type ForgeJobPage {
+	items: [ForgeJob!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
+"""
+Health of the AI service, as last reported by its worker.
+"""
+type ForgeStatus {
+	"""
+	True when the worker has reported in during the last minute.
+	"""
+	online: Boolean!
+	workerId: String
+	version: String
+	startedAt: DateTime
+	lastHeartbeatAt: DateTime
+	"""
+	Free-form numbers from the worker: Ollama reachability and speed, index size, job counters.
+	"""
+	metrics: JSON!
+	queuedJobs: Int!
+	runningJobs: Int!
+}
+
 type Grade {
 	id: ID!
 	name: String!
@@ -342,6 +417,11 @@ type Grade {
 	levelNumber: Int!
 	createdAt: DateTime!
 }
+
+"""
+A scalar that can represent any JSON value.
+"""
+scalar JSON
 
 """
 The intentionally minimal public identity shown on the leaderboard.
@@ -458,6 +538,14 @@ type MutationRoot {
 	register(input: RegisterInput!): AuthPayload!
 	login(input: LoginInput!): AuthPayload!
 	"""
+	Validate administrator credentials and email a short-lived, single-use OTP.
+	"""
+	adminLogin(input: LoginInput!): AdminOtpChallenge!
+	"""
+	Complete administrator MFA and issue session tokens only after OTP verification.
+	"""
+	verifyAdminOtp(challengeId: ID!, code: String!): AuthPayload!
+	"""
 	Verify a Google Identity Services ID token and issue Orbit session tokens.
 	"""
 	googleAuth(idToken: String!): AuthPayload!
@@ -498,6 +586,12 @@ type MutationRoot {
 	"""
 	verifyResourcePayment(reference: String!, email: String!): ResourcePaymentConfirmation!
 	"""
+	Get personalised feedback for a submitted attempt. Returns instantly with rule-based
+	coaching; when the AI service is configured the text is upgraded in the background
+	(poll `quizCoaching` while `aiStatus` is PENDING). Safe to call repeatedly.
+	"""
+	requestQuizCoaching(attemptId: ID!): QuizCoaching!
+	"""
 	Start a quiz, or resume the in-progress attempt for it.
 	"""
 	startQuiz(quizId: ID!): QuizAttempt!
@@ -513,6 +607,19 @@ type MutationRoot {
 	Score the attempt; award XP; update mastery and streak. Safe to call twice.
 	"""
 	submitQuiz(attemptId: ID!): QuizResult!
+	"""
+	[admin] Queue a job for the AI service. `generate` params: `{query, count?, difficulty?, grade_code?, subject_code?}`;
+	`ingest` params: `{prefix?, force?}`. The worker picks it up within seconds.
+	"""
+	adminEnqueueForgeJob(kind: ForgeJobKind!, params: JSON!): ForgeJob!
+	"""
+	[admin] Cancel a queued job at once, or ask a running job to stop.
+	"""
+	adminCancelForgeJob(id: ID!): ForgeJob!
+	"""
+	[admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
+	"""
+	adminSetStudentGrade(studentId: ID!, gradeId: ID!, subjectIds: [ID!]): AdminStudent!
 	"""
 	[admin] Create a short-lived, single-file S3 upload URL for resource documents.
 	"""
@@ -569,6 +676,15 @@ type MutationRoot {
 	[admin] Requires at least one question, all of them published.
 	"""
 	publishQuiz(id: ID!): Quiz!
+	"""
+	[admin] Edit, exclude or restore a question of an open draft.
+	"""
+	updateQuizDraftQuestion(questionId: ID!, input: QuizDraftQuestionPatchInput!): QuizDraftQuestion!
+	"""
+	[admin] Approve (publishes the quiz), reject, request edits, or resubmit a draft.
+	Rejecting or requesting edits requires a note.
+	"""
+	reviewQuizDraft(draftId: ID!, action: DraftReviewAction!, notes: String, isFree: Boolean): QuizDraftDetail!
 }
 
 """
@@ -639,6 +755,14 @@ type QueryRoot {
 	"""
 	quizResult(attemptId: ID!): QuizResult!
 	"""
+	Stored coaching for one of the caller's attempts, or null if it was never requested.
+	"""
+	quizCoaching(attemptId: ID!): QuizCoaching
+	"""
+	How much of the quiz catalogue each of the caller's subjects has unlocked so far.
+	"""
+	myQuizUnlock: QuizUnlock!
+	"""
 	The caller's latest state for every quiz they have started.
 	"""
 	myQuizProgress: [QuizProgress!]!
@@ -646,6 +770,10 @@ type QueryRoot {
 	Published resource metadata. The private document key is never part of this type.
 	"""
 	resources(gradeId: ID, subjectId: ID, limit: Int, offset: Int): [LearningResource!]!
+	"""
+	Published resources with server-side filters and pagination for the public catalogue.
+	"""
+	resourcesPage(gradeId: ID, subjectId: ID, academicYear: Int, schoolTerm: Int, resourceType: String, search: String, limit: Int, offset: Int): LearningResourcePage!
 	resource(id: ID!): LearningResource!
 	resourceBySlug(slug: String!): LearningResource!
 	"""
@@ -698,6 +826,22 @@ type QueryRoot {
 	[admin] Paginated quizzes with a total count for scalable admin tables.
 	"""
 	adminQuizzesPage(gradeId: ID, subjectId: ID, topicId: ID, isPublished: Boolean, limit: Int, offset: Int): QuizPage!
+	"""
+	[admin] AI-generated quiz drafts awaiting (or past) review, newest first.
+	"""
+	adminQuizDrafts(status: DraftStatus, gradeId: ID, subjectId: ID, limit: Int, offset: Int): QuizDraftPage!
+	"""
+	[admin] Is the AI service up, and what is it doing?
+	"""
+	adminForgeStatus: ForgeStatus!
+	"""
+	[admin] AI service jobs, newest first. `status`: queued, running, succeeded, failed or cancelled.
+	"""
+	adminForgeJobs(status: String, limit: Int, offset: Int): ForgeJobPage!
+	"""
+	[admin] One draft with its questions (including the answer key), checks, sources and audit trail.
+	"""
+	adminQuizDraft(id: ID!): QuizDraftDetail!
 }
 
 """
@@ -766,6 +910,114 @@ type QuizAttempt {
 	answers: [AnswerResult!]!
 }
 
+"""
+Personalised feedback on a submitted attempt.
+"""
+type QuizCoaching {
+	attemptId: ID!
+	"""
+	`rules` (instant, always available) or `ai` (written by the language model).
+	"""
+	source: String!
+	"""
+	`none` (AI not configured), `pending` (still writing), `ready`, or `failed`.
+	While `pending`, poll `quizCoaching` every few seconds; the text upgrades in place.
+	"""
+	aiStatus: String!
+	headline: String!
+	strengths: [String!]!
+	focusAreas: [String!]!
+	tips: [String!]!
+	nextStep: String!
+	updatedAt: DateTime!
+}
+
+type QuizDraft {
+	id: ID!
+	batchId: ID
+	gradeId: ID!
+	gradeName: String!
+	subjectId: ID!
+	subjectName: String!
+	strand: String!
+	subStrand: String
+	title: String!
+	description: String
+	difficulty: Difficulty!
+	status: DraftStatus!
+	"""
+	Model, prompt version and source documents used to generate the draft.
+	"""
+	generator: JSON!
+	reviewerNotes: String
+	reviewedAt: DateTime
+	publishedQuizId: ID
+	createdAt: DateTime!
+	"""
+	Questions currently included (not excluded by the reviewer).
+	"""
+	questionCount: Int!
+	"""
+	Included questions that failed an automatic check (duplicate, weak grounding, answer key).
+	"""
+	flaggedCount: Int!
+}
+
+type QuizDraftDetail {
+	draft: QuizDraft!
+	questions: [QuizDraftQuestion!]!
+	events: [QuizDraftEvent!]!
+}
+
+type QuizDraftEvent {
+	fromStatus: String
+	toStatus: String!
+	note: String
+	createdAt: DateTime!
+}
+
+type QuizDraftPage {
+	items: [QuizDraft!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
+type QuizDraftQuestion {
+	id: ID!
+	position: Int!
+	questionText: String!
+	options: [String!]!
+	correctIndex: Int!
+	explanation: String
+	hint: String
+	difficulty: Difficulty!
+	bloomLevel: String
+	learningOutcomeRef: String
+	conceptName: String
+	sourceRefs: JSON!
+	checks: JSON!
+	excluded: Boolean!
+}
+
+input QuizDraftQuestionPatchInput {
+	questionText: String
+	options: [String!]
+	correctIndex: Int
+	"""
+	Empty string clears the explanation.
+	"""
+	explanation: String
+	"""
+	Empty string clears the hint.
+	"""
+	hint: String
+	"""
+	Remove the question from (or restore it to) the quiz that will be published.
+	"""
+	excluded: Boolean
+}
+
 type QuizPage {
 	items: [Quiz!]!
 	totalCount: Int!
@@ -799,6 +1051,12 @@ type QuizResult {
 	streak: Streak!
 	masteryChanges: [MasteryChange!]!
 	review: [QuestionReview!]!
+}
+
+type QuizUnlock {
+	initialUnlocked: Int!
+	unlockedPerCompletion: Int!
+	subjects: [SubjectUnlock!]!
 }
 
 input RegisterInput {
@@ -861,6 +1119,33 @@ type SubjectProgress {
 	conceptsPracticed: Int!
 }
 
+"""
+Unlock state of one subject in the quiz catalogue.
+"""
+type SubjectUnlock {
+	subjectId: ID!
+	"""
+	Published quizzes in this subject for the learner's grade.
+	"""
+	total: Int!
+	"""
+	Quizzes currently visible to the learner.
+	"""
+	unlocked: Int!
+	"""
+	Distinct quizzes the learner has completed in this subject.
+	"""
+	completed: Int!
+	"""
+	Quizzes still hidden.
+	"""
+	locked: Int!
+	"""
+	How many quizzes the next completion will reveal (0 when nothing is left to unlock).
+	"""
+	nextUnlockCount: Int!
+}
+
 type SubscriptionStatus {
 	accountTier: String!
 	active: Boolean!
@@ -918,6 +1203,11 @@ type User {
 	createdAt: DateTime!
 }
 
+type WeeklyGoal {
+	completed: Int!
+	target: Int!
+}
+
 type XpBreakdown {
 	correctAnswersXp: Int!
 	completionBonus: Int!
@@ -941,3 +1231,4 @@ schema {
 	query: QueryRoot
 	mutation: MutationRoot
 }
+

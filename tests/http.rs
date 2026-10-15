@@ -18,9 +18,12 @@ fn app(pool: PgPool) -> axum::Router {
     let payments = PaymentService::new(pool.clone(), None, cfg.paystack_callback_url.clone());
     let state = AppState {
         schema: schema(&pool, &cfg),
-        pool,
+        pool: pool.clone(),
         jwt: jwt(),
         payments,
+        drafts: learnquest::draft::service::DraftService::new(pool.clone()),
+        forge: learnquest::forge::service::ForgeService::new(pool.clone()),
+        forge_service_key: cfg.forge_service_key.clone(),
         enable_playground: false,
         web_app_url: cfg.web_app_url.clone(),
     };

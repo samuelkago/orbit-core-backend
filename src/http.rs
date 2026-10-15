@@ -6,7 +6,7 @@ use async_graphql::http::GraphiQLSource;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::{
     body::Bytes,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{Html, IntoResponse, Redirect},
     routing::{get, post},
@@ -24,6 +24,12 @@ use tower_http::{
 use crate::{
     auth::{AuthUser, JwtService, RequestMetadata, TokenKind},
     config::Config,
+    draft::{model::IngestDraft, service::DraftService},
+    error::AppError,
+    forge::{
+        model::{ClaimRequest, FinishRequest, Heartbeat, ProgressUpdate},
+        service::ForgeService,
+    },
     graphql::AppSchema,
     payment::service::PaymentService,
 };
@@ -34,6 +40,10 @@ pub struct AppState {
     pub pool: PgPool,
     pub jwt: JwtService,
     pub payments: PaymentService,
+    pub drafts: DraftService,
+    pub forge: ForgeService,
+    /// Shared secret for machine clients (the forge service). `None` disables `/internal/*`.
+    pub forge_service_key: Option<String>,
     pub enable_playground: bool,
     pub web_app_url: String,
 }
@@ -45,6 +55,11 @@ pub fn router(state: AppState, cfg: &Config) -> Router {
         .route("/ready", get(ready))
         .route("/payments/paystack/callback", get(paystack_callback))
         .route("/payments/paystack/webhook", post(paystack_webhook))
+        .route("/internal/quiz-drafts", post(ingest_quiz_draft))
+        .route("/internal/forge/heartbeat", post(forge_heartbeat))
+        .route("/internal/forge/jobs/claim", post(forge_claim))
+        .route("/internal/forge/jobs/{id}/progress", post(forge_progress))
+        .route("/internal/forge/jobs/{id}/finish", post(forge_finish))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
@@ -122,6 +137,124 @@ async fn paystack_webhook(State(state): State<AppState>, headers: HeaderMap, bod
             StatusCode::INTERNAL_SERVER_ERROR
         }
     }
+}
+
+/// Machine-to-machine endpoint used by the forge service to stage AI-generated quizzes.
+/// Drafts are never visible to learners until an admin approves them.
+async fn ingest_quiz_draft(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<IngestDraft>,
+) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state.drafts.ingest(body).await {
+        Ok(result) => {
+            let status = if result.created { StatusCode::CREATED } else { StatusCode::OK };
+            (status, Json(result)).into_response()
+        }
+        Err(error) => {
+            let status = match &error {
+                AppError::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+                AppError::Conflict(_) => StatusCode::CONFLICT,
+                AppError::NotFound(_) => StatusCode::NOT_FOUND,
+                _ => {
+                    tracing::error!(%error, "quiz draft ingestion failed");
+                    return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": "internal error" })))
+                        .into_response();
+                }
+            };
+            (status, Json(serde_json::json!({ "error": error.to_string() }))).into_response()
+        }
+    }
+}
+
+/// Shared-secret check for machine endpoints. `Some(response)` means the request must be refused.
+fn service_auth(state: &AppState, headers: &HeaderMap) -> Option<axum::response::Response> {
+    let Some(expected) = state.forge_service_key.as_deref() else {
+        return Some(StatusCode::NOT_FOUND.into_response());
+    };
+    let presented = headers.get("x-service-key").and_then(|v| v.to_str().ok()).unwrap_or_default();
+    if !constant_time_eq(presented.as_bytes(), expected.as_bytes()) {
+        return Some(StatusCode::UNAUTHORIZED.into_response());
+    }
+    None
+}
+
+fn forge_error(error: AppError) -> axum::response::Response {
+    let status = match &error {
+        AppError::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        AppError::NotFound(_) => StatusCode::NOT_FOUND,
+        AppError::Conflict(_) => StatusCode::CONFLICT,
+        _ => {
+            tracing::error!(%error, "forge endpoint failed");
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": "internal error" })))
+                .into_response();
+        }
+    };
+    (status, Json(serde_json::json!({ "error": error.to_string() }))).into_response()
+}
+
+/// The worker reports it is alive, with its metrics.
+async fn forge_heartbeat(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<Heartbeat>) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state.forge.heartbeat(body).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => forge_error(error),
+    }
+}
+
+/// The worker asks for work. 204 means the queue is empty.
+async fn forge_claim(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<ClaimRequest>) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state.forge.claim(&body.worker_id).await {
+        Ok(Some(job)) => Json(serde_json::json!({ "id": job.id, "kind": job.kind, "params": job.params.0 })).into_response(),
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => forge_error(error),
+    }
+}
+
+/// Progress for a running job. The reply says whether an admin asked to cancel it.
+async fn forge_progress(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<uuid::Uuid>,
+    Json(body): Json<ProgressUpdate>,
+) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state.forge.progress(id, body).await {
+        Ok(cancel) => Json(serde_json::json!({ "cancel": cancel })).into_response(),
+        Err(error) => forge_error(error),
+    }
+}
+
+async fn forge_finish(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<uuid::Uuid>,
+    Json(body): Json<FinishRequest>,
+) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state.forge.finish(id, body).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => forge_error(error),
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn cors(cfg: &Config) -> CorsLayer {

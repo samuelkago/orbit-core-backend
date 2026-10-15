@@ -14,6 +14,10 @@ use crate::{
     admin::model as admin,
     auth::require_auth,
     curriculum::model as cur,
+    draft::{
+        model::{DraftQuestionRecord, DraftRecord, DraftStatus},
+        service::DraftDetail,
+    },
     dashboard as dash,
     error::ApiError,
     gamification::{level::LevelProgress, xp::XpBreakdown as DomainXp},
@@ -1248,6 +1252,316 @@ impl From<(QuestionRecord, Vec<OptionRecord>)> for AdminQuestion {
                     is_correct: o.is_correct,
                 })
                 .collect(),
+        }
+    }
+}
+
+// =============================================================================
+// AI quiz drafts (admin review)
+// =============================================================================
+
+#[derive(SimpleObject)]
+pub struct QuizDraft {
+    pub id: ID,
+    pub batch_id: Option<ID>,
+    pub grade_id: ID,
+    pub grade_name: String,
+    pub subject_id: ID,
+    pub subject_name: String,
+    pub strand: String,
+    pub sub_strand: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub difficulty: Difficulty,
+    pub status: DraftStatus,
+    /// Model, prompt version and source documents used to generate the draft.
+    pub generator: async_graphql::types::Json<serde_json::Value>,
+    pub reviewer_notes: Option<String>,
+    pub reviewed_at: Option<DateTime<Utc>>,
+    pub published_quiz_id: Option<ID>,
+    pub created_at: DateTime<Utc>,
+    /// Questions currently included (not excluded by the reviewer).
+    pub question_count: i64,
+    /// Included questions that failed an automatic check (duplicate, weak grounding, answer key).
+    pub flagged_count: i64,
+}
+
+impl From<DraftRecord> for QuizDraft {
+    fn from(d: DraftRecord) -> Self {
+        Self {
+            id: d.id.into(),
+            batch_id: d.batch_id.map(Into::into),
+            grade_id: d.grade_id.into(),
+            grade_name: d.grade_name,
+            subject_id: d.subject_id.into(),
+            subject_name: d.subject_name,
+            strand: d.strand,
+            sub_strand: d.sub_strand,
+            title: d.title,
+            description: d.description,
+            difficulty: diff(&d.difficulty),
+            status: DraftStatus::from_db(&d.status).unwrap_or(DraftStatus::PendingReview),
+            generator: async_graphql::types::Json(d.generator.0),
+            reviewer_notes: d.reviewer_notes,
+            reviewed_at: d.reviewed_at,
+            published_quiz_id: d.published_quiz_id.map(Into::into),
+            created_at: d.created_at,
+            question_count: d.question_count,
+            flagged_count: d.flagged_count,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct QuizDraftQuestion {
+    pub id: ID,
+    pub position: i32,
+    pub question_text: String,
+    pub options: Vec<String>,
+    pub correct_index: i32,
+    pub explanation: Option<String>,
+    pub hint: Option<String>,
+    pub difficulty: Difficulty,
+    pub bloom_level: Option<String>,
+    pub learning_outcome_ref: Option<String>,
+    pub concept_name: Option<String>,
+    pub source_refs: async_graphql::types::Json<serde_json::Value>,
+    pub checks: async_graphql::types::Json<serde_json::Value>,
+    pub excluded: bool,
+}
+
+impl From<DraftQuestionRecord> for QuizDraftQuestion {
+    fn from(q: DraftQuestionRecord) -> Self {
+        Self {
+            id: q.id.into(),
+            position: q.position,
+            question_text: q.question_text,
+            options: q.options.0,
+            correct_index: q.correct_index,
+            explanation: q.explanation,
+            hint: q.hint,
+            difficulty: diff(&q.difficulty),
+            bloom_level: q.bloom_level,
+            learning_outcome_ref: q.learning_outcome_ref,
+            concept_name: q.concept_name,
+            source_refs: async_graphql::types::Json(q.source_refs.0),
+            checks: async_graphql::types::Json(q.checks.0),
+            excluded: q.excluded,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct QuizDraftEvent {
+    pub from_status: Option<String>,
+    pub to_status: String,
+    pub note: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(SimpleObject)]
+pub struct QuizDraftDetail {
+    pub draft: QuizDraft,
+    pub questions: Vec<QuizDraftQuestion>,
+    pub events: Vec<QuizDraftEvent>,
+}
+
+impl From<DraftDetail> for QuizDraftDetail {
+    fn from(d: DraftDetail) -> Self {
+        Self {
+            draft: d.draft.into(),
+            questions: d.questions.into_iter().map(Into::into).collect(),
+            events: d
+                .events
+                .into_iter()
+                .map(|e| QuizDraftEvent {
+                    from_status: e.from_status,
+                    to_status: e.to_status,
+                    note: e.note,
+                    created_at: e.created_at,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct QuizDraftPage {
+    pub items: Vec<QuizDraft>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+
+/// Unlock state of one subject in the quiz catalogue.
+#[derive(SimpleObject)]
+pub struct SubjectUnlock {
+    pub subject_id: ID,
+    /// Published quizzes in this subject for the learner's grade.
+    pub total: i32,
+    /// Quizzes currently visible to the learner.
+    pub unlocked: i32,
+    /// Distinct quizzes the learner has completed in this subject.
+    pub completed: i32,
+    /// Quizzes still hidden.
+    pub locked: i32,
+    /// How many quizzes the next completion will reveal (0 when nothing is left to unlock).
+    pub next_unlock_count: i32,
+}
+
+#[derive(SimpleObject)]
+pub struct QuizUnlock {
+    pub initial_unlocked: i32,
+    pub unlocked_per_completion: i32,
+    pub subjects: Vec<SubjectUnlock>,
+}
+
+impl QuizUnlock {
+    pub fn new(policy: crate::quiz::model::UnlockPolicy, rows: Vec<crate::quiz::model::SubjectUnlockRecord>) -> Self {
+        let subjects = rows
+            .into_iter()
+            .map(|r| {
+                let locked = (r.total - r.unlocked).max(0);
+                SubjectUnlock {
+                    subject_id: ID(r.subject_id.to_string()),
+                    total: r.total as i32,
+                    unlocked: r.unlocked as i32,
+                    completed: r.completed as i32,
+                    locked: locked as i32,
+                    next_unlock_count: locked.min(policy.per_completion) as i32,
+                }
+            })
+            .collect();
+        Self {
+            initial_unlocked: policy.initial as i32,
+            unlocked_per_completion: policy.per_completion as i32,
+            subjects,
+        }
+    }
+}
+
+/// Personalised feedback on a submitted attempt.
+#[derive(SimpleObject)]
+pub struct QuizCoaching {
+    pub attempt_id: ID,
+    /// `rules` (instant, always available) or `ai` (written by the language model).
+    pub source: String,
+    /// `none` (AI not configured), `pending` (still writing), `ready`, or `failed`.
+    /// While `pending`, poll `quizCoaching` every few seconds; the text upgrades in place.
+    pub ai_status: String,
+    pub headline: String,
+    pub strengths: Vec<String>,
+    pub focus_areas: Vec<String>,
+    pub tips: Vec<String>,
+    pub next_step: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<crate::coaching::CoachingRecord> for QuizCoaching {
+    fn from(r: crate::coaching::CoachingRecord) -> Self {
+        let c = r.content.0;
+        Self {
+            attempt_id: ID(r.attempt_id.to_string()),
+            source: r.source,
+            ai_status: r.ai_status,
+            headline: c.headline,
+            strengths: c.strengths,
+            focus_areas: c.focus_areas,
+            tips: c.tips,
+            next_step: c.next_step,
+            updated_at: r.updated_at,
+        }
+    }
+}
+
+// ---- AI service (forge) ------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Enum)]
+pub enum ForgeJobKind {
+    /// Write a quiz draft from the indexed documents.
+    Generate,
+    /// (Re)read the document bucket into the search index.
+    Ingest,
+}
+
+#[derive(SimpleObject)]
+pub struct ForgeJob {
+    pub id: ID,
+    /// `generate` or `ingest`.
+    pub kind: String,
+    pub params: async_graphql::types::Json<serde_json::Value>,
+    /// `queued`, `running`, `succeeded`, `failed` or `cancelled`.
+    pub status: String,
+    pub cancel_requested: bool,
+    pub progress_done: i32,
+    pub progress_total: i32,
+    pub message: Option<String>,
+    pub result: Option<async_graphql::types::Json<serde_json::Value>>,
+    pub error: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
+}
+
+impl From<crate::forge::model::JobRecord> for ForgeJob {
+    fn from(j: crate::forge::model::JobRecord) -> Self {
+        Self {
+            id: ID(j.id.to_string()),
+            kind: j.kind,
+            params: async_graphql::types::Json(j.params.0),
+            status: j.status,
+            cancel_requested: j.cancel_requested,
+            progress_done: j.progress_done,
+            progress_total: j.progress_total,
+            message: j.message,
+            result: j.result.map(|r| async_graphql::types::Json(r.0)),
+            error: j.error,
+            created_at: j.created_at,
+            started_at: j.started_at,
+            finished_at: j.finished_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ForgeJobPage {
+    pub items: Vec<ForgeJob>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+
+/// Health of the AI service, as last reported by its worker.
+#[derive(SimpleObject)]
+pub struct ForgeStatus {
+    /// True when the worker has reported in during the last minute.
+    pub online: bool,
+    pub worker_id: Option<String>,
+    pub version: Option<String>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    /// Free-form numbers from the worker: Ollama reachability and speed, index size, job counters.
+    pub metrics: async_graphql::types::Json<serde_json::Value>,
+    pub queued_jobs: i64,
+    pub running_jobs: i64,
+}
+
+impl From<crate::forge::service::ForgeStatus> for ForgeStatus {
+    fn from(s: crate::forge::service::ForgeStatus) -> Self {
+        let online = s.worker.as_ref().is_some_and(crate::forge::service::is_online);
+        let (worker_id, version, started_at, last, metrics) = match s.worker {
+            Some(w) => (Some(w.worker_id), w.version, w.started_at, Some(w.heartbeat_at), w.metrics.0),
+            None => (None, None, None, None, serde_json::json!({})),
+        };
+        Self {
+            online,
+            worker_id,
+            version,
+            started_at,
+            last_heartbeat_at: last,
+            metrics: async_graphql::types::Json(metrics),
+            queued_jobs: s.queued,
+            running_jobs: s.running,
         }
     }
 }

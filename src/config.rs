@@ -43,6 +43,17 @@ pub struct Config {
     pub s3_secret_key: Option<String>,
     pub s3_force_path_style: bool,
     pub s3_download_expiry_secs: i64,
+
+    /// Shared secret the forge service presents (`X-Service-Key`) to post AI quiz drafts.
+    /// When unset the internal ingest endpoint is disabled.
+    pub forge_service_key: Option<String>,
+    /// Base URL of the forge coaching service, e.g. `http://127.0.0.1:8090`.
+    pub forge_coach_url: Option<String>,
+
+    /// Progressive quiz catalogue: quizzes visible per subject before any completion...
+    pub quiz_unlock_initial: i64,
+    /// ...and how many more each completed quiz in that subject reveals.
+    pub quiz_unlock_per_completion: i64,
 }
 
 impl Config {
@@ -97,8 +108,21 @@ impl Config {
             s3_secret_key: optional("S3_SECRET_KEY"),
             s3_force_path_style: parsed("S3_FORCE_PATH_STYLE", true)?,
             s3_download_expiry_secs: parsed("S3_DOWNLOAD_EXPIRY_SECS", 300)?,
+
+            forge_service_key: forge_service_key()?,
+            forge_coach_url: optional("FORGE_COACH_URL").map(|u| u.trim_end_matches('/').to_string()),
+            quiz_unlock_initial: parsed("QUIZ_UNLOCK_INITIAL", 3)?,
+            quiz_unlock_per_completion: parsed("QUIZ_UNLOCK_PER_COMPLETION", 2)?,
         })
     }
+}
+
+fn forge_service_key() -> Result<Option<String>> {
+    let key = optional("FORGE_SERVICE_KEY");
+    if key.as_ref().is_some_and(|k| k.len() < 24) {
+        bail!("FORGE_SERVICE_KEY must be at least 24 characters (try: openssl rand -hex 24)");
+    }
+    Ok(key)
 }
 
 fn required(key: &str) -> Result<String> {

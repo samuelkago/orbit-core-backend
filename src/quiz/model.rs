@@ -193,3 +193,53 @@ pub struct QuizOutcome {
     pub summary: ResultSummary,
     pub review: Vec<ReviewItem>,
 }
+
+/// Progressive catalogue: how many quizzes a learner sees per subject.
+///
+/// Quizzes in each (grade, subject) are ranked easy -> hard, then oldest first. The first
+/// `initial` are visible; every distinct quiz the learner completes in that subject reveals
+/// `per_completion` more. A quiz the learner has already started is always visible.
+#[derive(Debug, Clone, Copy)]
+pub struct UnlockPolicy {
+    pub initial: i64,
+    pub per_completion: i64,
+}
+
+impl UnlockPolicy {
+    pub fn new(initial: i64, per_completion: i64) -> Self {
+        Self { initial: initial.max(1), per_completion: per_completion.max(0) }
+    }
+
+    /// Number of quizzes visible in a subject after `completed` completions.
+    pub fn allowance(&self, completed: i64) -> i64 {
+        self.initial + self.per_completion * completed.max(0)
+    }
+}
+
+/// Per-subject unlock state for the learner's grade.
+#[derive(Debug, Clone, FromRow)]
+pub struct SubjectUnlockRecord {
+    pub subject_id: Uuid,
+    pub total: i64,
+    pub unlocked: i64,
+    pub completed: i64,
+}
+
+#[cfg(test)]
+mod unlock_tests {
+    use super::UnlockPolicy;
+
+    #[test]
+    fn allowance_grows_with_completions() {
+        let p = UnlockPolicy::new(3, 2);
+        assert_eq!(p.allowance(0), 3);
+        assert_eq!(p.allowance(1), 5);
+        assert_eq!(p.allowance(4), 11);
+    }
+
+    #[test]
+    fn policy_is_clamped_to_sane_values() {
+        let p = UnlockPolicy::new(0, -5);
+        assert_eq!(p.allowance(10), 1);
+    }
+}

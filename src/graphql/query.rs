@@ -5,6 +5,7 @@ use async_graphql::{Context, MergedObject, Object, ID};
 use super::{parse_id, services, types::*};
 use crate::{
     auth::{require_admin, require_auth},
+    draft::model::{DraftFilter, DraftStatus},
     error::{ApiError, AppError},
     question::model::QuestionFilter,
     quiz::model::QuizFilter,
@@ -197,13 +198,13 @@ impl QuizQuery {
             is_published: Some(true),
         };
         let (limit, offset) = validation::page(limit, offset, 50, 100);
-        Ok(services(ctx).quizzes.list_published(filter, limit, offset).await?.into_iter().map(Into::into).collect())
+        Ok(services(ctx).quizzes.list_published(user.id, filter, limit, offset).await?.into_iter().map(Into::into).collect())
     }
 
     /// A published quiz by id, or null if it does not exist / is not published.
     async fn quiz(&self, ctx: &Context<'_>, id: ID) -> Result<Option<Quiz>, ApiError> {
-        require_auth(ctx)?;
-        match services(ctx).quizzes.get_published(parse_id(&id)?).await {
+        let user = require_auth(ctx)?;
+        match services(ctx).quizzes.get_unlocked(user.id, parse_id(&id)?).await {
             Ok(q) => Ok(Some(q.into())),
             Err(AppError::NotFound(_)) => Ok(None),
             Err(e) => Err(e.into()),
@@ -220,6 +221,19 @@ impl QuizQuery {
     async fn quiz_result(&self, ctx: &Context<'_>, attempt_id: ID) -> Result<QuizResult, ApiError> {
         let user = require_auth(ctx)?;
         Ok(services(ctx).quizzes.result(user.id, parse_id(&attempt_id)?).await?.into())
+    }
+
+    /// Stored coaching for one of the caller's attempts, or null if it was never requested.
+    async fn quiz_coaching(&self, ctx: &Context<'_>, attempt_id: ID) -> Result<Option<QuizCoaching>, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).coaching.get(user.id, parse_id(&attempt_id)?).await?.map(Into::into))
+    }
+
+    /// How much of the quiz catalogue each of the caller's subjects has unlocked so far.
+    async fn my_quiz_unlock(&self, ctx: &Context<'_>) -> Result<QuizUnlock, ApiError> {
+        let user = require_auth(ctx)?;
+        let (policy, rows) = services(ctx).quizzes.unlock_summary(user.id).await?;
+        Ok(QuizUnlock::new(policy, rows))
     }
 
     /// The caller's latest state for every quiz they have started.
@@ -472,5 +486,64 @@ impl AdminQuery {
             limit: limit as i32,
             offset: offset as i32,
         })
+    }
+    /// [admin] AI-generated quiz drafts awaiting (or past) review, newest first.
+    async fn admin_quiz_drafts(
+        &self,
+        ctx: &Context<'_>,
+        status: Option<DraftStatus>,
+        grade_id: Option<ID>,
+        subject_id: Option<ID>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<QuizDraftPage, ApiError> {
+        require_admin(ctx)?;
+        let filter = DraftFilter {
+            status,
+            grade_id: grade_id.as_ref().map(parse_id).transpose()?,
+            subject_id: subject_id.as_ref().map(parse_id).transpose()?,
+        };
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = tokio::try_join!(
+            services(ctx).drafts.list(filter.clone(), limit, offset),
+            services(ctx).drafts.count(filter),
+        )?;
+        Ok(QuizDraftPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
+    /// [admin] Is the AI service up, and what is it doing?
+    async fn admin_forge_status(&self, ctx: &Context<'_>) -> Result<ForgeStatus, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).forge.status().await?.into())
+    }
+
+    /// [admin] AI service jobs, newest first. `status`: queued, running, succeeded, failed or cancelled.
+    async fn admin_forge_jobs(
+        &self,
+        ctx: &Context<'_>,
+        status: Option<String>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<ForgeJobPage, ApiError> {
+        require_admin(ctx)?;
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = services(ctx).forge.list(status.as_deref(), limit, offset).await?;
+        Ok(ForgeJobPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
+    /// [admin] One draft with its questions (including the answer key), checks, sources and audit trail.
+    async fn admin_quiz_draft(&self, ctx: &Context<'_>, id: ID) -> Result<QuizDraftDetail, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).drafts.detail(parse_id(&id)?).await?.into())
     }
 }

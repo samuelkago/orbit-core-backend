@@ -157,37 +157,156 @@ pub async fn list_quiz_questions<'e>(ex: impl PgExecutor<'e>, quiz_id: Uuid) -> 
     .await?)
 }
 
+/// Common table expressions deciding which quizzes a learner may see.
+/// Binds: $1 user_id, $2 initial allowance, $3 allowance per completed quiz.
+const UNLOCK_CTES: &str = "
+    ranked AS (
+        SELECT q.id, q.grade_id, q.subject_id,
+               ROW_NUMBER() OVER (
+                   PARTITION BY q.grade_id, q.subject_id
+                   ORDER BY CASE q.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, q.created_at, q.id
+               ) AS rn,
+               EXISTS (SELECT 1 FROM quiz_attempts a WHERE a.user_id = $1 AND a.quiz_id = q.id) AS started
+        FROM quizzes q
+        WHERE q.is_published AND q.archived_at IS NULL
+    ),
+    done AS (
+        SELECT q.grade_id, q.subject_id, COUNT(DISTINCT a.quiz_id) AS n
+        FROM quiz_attempts a JOIN quizzes q ON q.id = a.quiz_id
+        WHERE a.user_id = $1 AND a.status = 'submitted'
+        GROUP BY q.grade_id, q.subject_id
+    ),
+    unlocked AS (
+        SELECT r.id FROM ranked r
+        LEFT JOIN done d ON d.grade_id = r.grade_id AND d.subject_id = r.subject_id
+        WHERE r.started OR r.rn <= $2 + $3 * COALESCE(d.n, 0)
+    )";
+
+/// Published quizzes the learner may see, honouring the progressive unlock rules.
+pub async fn list_unlocked_quizzes<'e>(
+    ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    policy: UnlockPolicy,
+    f: &QuizFilter,
+    limit: i64,
+    offset: i64,
+) -> AppResult<Vec<QuizRecord>> {
+    Ok(sqlx::query_as::<_, QuizRecord>(&format!(
+        "WITH {UNLOCK_CTES}
+         SELECT {QUIZ_COLS} FROM quizzes q
+         WHERE q.id IN (SELECT id FROM unlocked)
+           AND ($4::uuid IS NULL OR q.grade_id   = $4)
+           AND ($5::uuid IS NULL OR q.subject_id = $5)
+           AND ($6::uuid IS NULL OR q.topic_id   = $6)
+           AND ($7::uuid[] IS NULL OR q.subject_id = ANY($7))
+         ORDER BY q.created_at, q.id
+         LIMIT $8 OFFSET $9"
+    ))
+    .bind(user_id)
+    .bind(policy.initial)
+    .bind(policy.per_completion)
+    .bind(f.grade_id)
+    .bind(f.subject_id)
+    .bind(f.topic_id)
+    .bind(&f.subject_ids)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(ex)
+    .await?)
+}
+
+pub async fn is_quiz_unlocked<'e>(
+    ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    policy: UnlockPolicy,
+    quiz_id: Uuid,
+) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(&format!(
+        "WITH {UNLOCK_CTES} SELECT EXISTS (SELECT 1 FROM unlocked WHERE id = $4)"
+    ))
+    .bind(user_id)
+    .bind(policy.initial)
+    .bind(policy.per_completion)
+    .bind(quiz_id)
+    .fetch_one(ex)
+    .await?)
+}
+
+/// Unlocked / total / completed counts per subject, for the learner's grade.
+pub async fn unlock_summary<'e>(
+    ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    policy: UnlockPolicy,
+    grade_id: Uuid,
+    subject_ids: &[Uuid],
+) -> AppResult<Vec<SubjectUnlockRecord>> {
+    Ok(sqlx::query_as::<_, SubjectUnlockRecord>(&format!(
+        "WITH {UNLOCK_CTES}
+         SELECT r.subject_id,
+                COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE r.id IN (SELECT id FROM unlocked)) AS unlocked,
+                COALESCE(MAX(d.n), 0) AS completed
+         FROM ranked r
+         LEFT JOIN done d ON d.grade_id = r.grade_id AND d.subject_id = r.subject_id
+         WHERE r.grade_id = $4 AND r.subject_id = ANY($5)
+         GROUP BY r.subject_id
+         ORDER BY r.subject_id"
+    ))
+    .bind(user_id)
+    .bind(policy.initial)
+    .bind(policy.per_completion)
+    .bind(grade_id)
+    .bind(subject_ids)
+    .fetch_all(ex)
+    .await?)
+}
+
+/// The next free quiz the learner has not completed, restricted to what is unlocked
+/// and ordered easy -> hard.
 pub async fn next_unattempted_quiz<'e>(
     ex: impl PgExecutor<'e>,
     user_id: Uuid,
+    policy: UnlockPolicy,
     grade_id: Uuid,
     subject_ids: &[Uuid],
 ) -> AppResult<Option<QuizRecord>> {
     Ok(sqlx::query_as::<_, QuizRecord>(&format!(
-        "SELECT {QUIZ_COLS} FROM quizzes q
-         WHERE q.is_published AND q.archived_at IS NULL AND q.is_free
-           AND q.grade_id = $2 AND q.subject_id = ANY($3)
+        "WITH {UNLOCK_CTES}
+         SELECT {QUIZ_COLS} FROM quizzes q
+         WHERE q.id IN (SELECT id FROM unlocked) AND q.is_free
+           AND q.grade_id = $4 AND q.subject_id = ANY($5)
            AND NOT EXISTS (SELECT 1 FROM quiz_attempts a
                            WHERE a.user_id = $1 AND a.quiz_id = q.id AND a.status = 'submitted')
-         ORDER BY q.created_at, q.id LIMIT 1"
+         ORDER BY CASE q.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, q.created_at, q.id
+         LIMIT 1"
     ))
     .bind(user_id)
+    .bind(policy.initial)
+    .bind(policy.per_completion)
     .bind(grade_id)
     .bind(subject_ids)
     .fetch_optional(ex)
     .await?)
 }
 
+/// Fallback when everything unlocked is complete: the first unlocked free quiz.
 pub async fn first_published_quiz<'e>(
     ex: impl PgExecutor<'e>,
+    user_id: Uuid,
+    policy: UnlockPolicy,
     grade_id: Uuid,
     subject_ids: &[Uuid],
 ) -> AppResult<Option<QuizRecord>> {
     Ok(sqlx::query_as::<_, QuizRecord>(&format!(
-        "SELECT {QUIZ_COLS} FROM quizzes q WHERE q.is_published AND q.archived_at IS NULL AND q.is_free
-           AND q.grade_id = $1 AND q.subject_id = ANY($2)
+        "WITH {UNLOCK_CTES}
+         SELECT {QUIZ_COLS} FROM quizzes q
+         WHERE q.id IN (SELECT id FROM unlocked) AND q.is_free
+           AND q.grade_id = $4 AND q.subject_id = ANY($5)
          ORDER BY q.created_at, q.id LIMIT 1"
     ))
+    .bind(user_id)
+    .bind(policy.initial)
+    .bind(policy.per_completion)
     .bind(grade_id)
     .bind(subject_ids)
     .fetch_optional(ex)

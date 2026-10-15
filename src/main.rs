@@ -24,6 +24,8 @@ async fn main() -> Result<()> {
     let jwt = JwtService::new(&cfg.jwt_secret, cfg.access_token_ttl_secs, cfg.refresh_token_ttl_secs);
     let services = Services::new(pool.clone(), jwt.clone(), &cfg);
     let payments = services.payments.clone();
+    let drafts = services.drafts.clone();
+    let forge = services.forge.clone();
 
     if let (Some(email), Some(password)) = (&cfg.bootstrap_admin_email, &cfg.bootstrap_admin_password) {
         services
@@ -40,6 +42,9 @@ async fn main() -> Result<()> {
         pool,
         jwt,
         payments,
+        drafts,
+        forge,
+        forge_service_key: cfg.forge_service_key.clone(),
         enable_playground: cfg.enable_playground,
         web_app_url: cfg.web_app_url.clone(),
     };

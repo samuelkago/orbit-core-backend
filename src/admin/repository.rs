@@ -86,3 +86,18 @@ pub async fn metrics(pool: &PgPool) -> AppResult<AdminMetrics> {
 pub async fn daily_metrics(pool: &PgPool) -> AppResult<Vec<DailyMetric>> {
     Ok(sqlx::query_as("WITH days AS (SELECT generate_series((CURRENT_DATE-29)::timestamp,CURRENT_DATE::timestamp,'1 day')::date date) SELECT d.date,COALESCE((SELECT COUNT(*) FROM users u WHERE u.created_at>=d.date AND u.created_at<d.date+1),0) signups,COALESCE((SELECT COUNT(DISTINCT a.user_id) FROM quiz_attempts a WHERE a.started_at>=d.date AND a.started_at<d.date+1),0) active_students,COALESCE((SELECT COUNT(*) FROM quiz_attempts a WHERE a.started_at>=d.date AND a.started_at<d.date+1),0) attempts,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.status='success' AND p.paid_at>=d.date AND p.paid_at<d.date+1),0)::bigint revenue FROM days d ORDER BY d.date").fetch_all(pool).await?)
 }
+
+/// Of `candidates`, the subjects that are active in `grade_id`.
+pub async fn subjects_offered_in_grade<'e>(
+    ex: impl sqlx::PgExecutor<'e>,
+    grade_id: Uuid,
+    candidates: &[Uuid],
+) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT subject_id FROM grade_subjects WHERE grade_id = $1 AND subject_id = ANY($2) AND is_active = TRUE",
+    )
+    .bind(grade_id)
+    .bind(candidates)
+    .fetch_all(ex)
+    .await?)
+}

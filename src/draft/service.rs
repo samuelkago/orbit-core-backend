@@ -1,0 +1,413 @@
+//! AI quiz drafts: ingestion from the forge service, human review, and publication.
+//!
+//! ```text
+//! forge ──ingest──> pending_review ──approve──> approved (+ quiz published, one transaction)
+//!                        │  ▲
+//!                        │  └── resubmit ── needs_edit
+//!                        └── reject / needs_edit
+//! ```
+
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::{model::*, repository};
+use crate::{
+    curriculum::repository as curriculum_repo,
+    error::{AppError, AppResult},
+    question::repository as question_repo,
+    quiz::repository as quiz_repo,
+    validation,
+};
+
+const MAX_QUESTIONS_PER_DRAFT: usize = 30;
+const MIN_OPTIONS: usize = 2;
+const MAX_OPTIONS: usize = 6;
+const QUESTION_POINTS: i32 = 10;
+const PASS_PERCENTAGE: i32 = 50;
+
+#[derive(Debug, Clone)]
+pub struct DraftDetail {
+    pub draft: DraftRecord,
+    pub questions: Vec<DraftQuestionRecord>,
+    pub events: Vec<DraftEventRecord>,
+}
+
+#[derive(Clone)]
+pub struct DraftService {
+    pool: PgPool,
+}
+
+impl DraftService {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    // =============================================================================
+    // Ingestion (machine client)
+    // =============================================================================
+
+    pub async fn ingest(&self, cmd: IngestDraft) -> AppResult<IngestResult> {
+        let grade_code = validation::code("grade_code", &cmd.grade_code)?;
+        let subject_code = validation::code("subject_code", &cmd.subject_code)?;
+        let strand = validation::required_text("strand", &cmd.strand, 200)?;
+        let sub_strand = validation::optional_text("sub_strand", cmd.sub_strand.as_deref(), 200)?;
+        let title = validation::required_text("title", &cmd.title, 255)?;
+        let description = validation::optional_text("description", cmd.description.as_deref(), 2000)?;
+        let difficulty = parse_difficulty(&cmd.difficulty)?;
+
+        if cmd.questions.is_empty() || cmd.questions.len() > MAX_QUESTIONS_PER_DRAFT {
+            return Err(AppError::validation(format!("a draft needs between 1 and {MAX_QUESTIONS_PER_DRAFT} questions")));
+        }
+
+        let grade_id = repository::grade_id_by_code(&self.pool, &grade_code)
+            .await?
+            .ok_or_else(|| AppError::validation(format!("unknown grade code {grade_code}")))?;
+        let subject_id = repository::subject_id_by_code(&self.pool, &subject_code)
+            .await?
+            .ok_or_else(|| AppError::validation(format!("unknown subject code {subject_code}")))?;
+        if !curriculum_repo::is_subject_in_grade(&self.pool, grade_id, subject_id).await? {
+            return Err(AppError::validation(format!("{subject_code} is not offered in {grade_code}")));
+        }
+
+        let mut cleaned = Vec::with_capacity(cmd.questions.len());
+        for (i, q) in cmd.questions.iter().enumerate() {
+            let c = clean_question(&q.question_text, &q.options, q.correct_index, q.explanation.as_deref(), q.hint.as_deref())
+                .map_err(|e| AppError::validation(format!("question {}: {e}", i + 1)))?;
+            let q_diff = match q.difficulty.as_deref() {
+                Some(d) => parse_difficulty(d)?,
+                None => difficulty.clone(),
+            };
+            cleaned.push((c, q_diff));
+        }
+
+        let hash = content_hash(
+            &grade_code,
+            &subject_code,
+            &title,
+            cleaned.iter().map(|(c, _)| c.text.as_str()),
+        );
+
+        let mut tx = self.pool.begin().await?;
+        let inserted = repository::insert_draft(
+            &mut *tx,
+            cmd.batch_id,
+            &hash,
+            grade_id,
+            subject_id,
+            &strand,
+            sub_strand.as_deref(),
+            &title,
+            description.as_deref(),
+            &difficulty,
+            &if cmd.generator.is_null() { serde_json::json!({}) } else { cmd.generator.clone() },
+        )
+        .await?;
+
+        let Some(draft_id) = inserted else {
+            tx.rollback().await?;
+            let existing = repository::draft_id_by_hash(&self.pool, &hash)
+                .await?
+                .ok_or_else(|| AppError::Internal("draft vanished during ingestion".into()))?;
+            return Ok(IngestResult { draft_id: existing, created: false });
+        };
+
+        for (i, (q, (c, q_diff))) in cmd.questions.iter().zip(cleaned.iter()).enumerate() {
+            let mut normalised = q.clone();
+            normalised.question_text = c.text.clone();
+            normalised.explanation = c.explanation.clone();
+            normalised.hint = c.hint.clone();
+            repository::insert_draft_question(&mut *tx, draft_id, (i + 1) as i32, &normalised, &c.options, q_diff).await?;
+        }
+        repository::insert_event(&mut *tx, draft_id, None, "pending_review", None, Some("generated by forge")).await?;
+        tx.commit().await?;
+        Ok(IngestResult { draft_id, created: true })
+    }
+
+    // =============================================================================
+    // Review (admin)
+    // =============================================================================
+
+    pub async fn list(&self, filter: DraftFilter, limit: i64, offset: i64) -> AppResult<Vec<DraftRecord>> {
+        repository::list_drafts(&self.pool, &filter, limit, offset).await
+    }
+
+    pub async fn count(&self, filter: DraftFilter) -> AppResult<i64> {
+        repository::count_drafts(&self.pool, &filter).await
+    }
+
+    pub async fn detail(&self, id: Uuid) -> AppResult<DraftDetail> {
+        let draft = repository::get_draft(&self.pool, id).await?.ok_or(AppError::NotFound("quiz draft"))?;
+        let questions = repository::list_draft_questions(&self.pool, id).await?;
+        let events = repository::list_events(&self.pool, id).await?;
+        Ok(DraftDetail { draft, questions, events })
+    }
+
+    /// Edit a question while the draft is still open (pending_review or needs_edit).
+    pub async fn update_question(&self, question_id: Uuid, patch: QuestionPatch) -> AppResult<DraftQuestionRecord> {
+        let mut tx = self.pool.begin().await?;
+        let current = repository::get_draft_question(&mut *tx, question_id)
+            .await?
+            .ok_or(AppError::NotFound("draft question"))?;
+        let status = repository::lock_draft_status(&mut *tx, current.draft_id)
+            .await?
+            .ok_or(AppError::NotFound("quiz draft"))?;
+        if !DraftStatus::from_db(&status)?.is_editable() {
+            return Err(AppError::Conflict("this draft is closed; questions can no longer be edited".into()));
+        }
+
+        let text = patch.question_text.unwrap_or(current.question_text.clone());
+        let options = patch.options.unwrap_or_else(|| current.options.0.clone());
+        let correct = patch.correct_index.unwrap_or(current.correct_index);
+        let explanation = merge_optional(patch.explanation, current.explanation.clone());
+        let hint = merge_optional(patch.hint, current.hint.clone());
+        let excluded = patch.excluded.unwrap_or(current.excluded);
+
+        let c = clean_question(&text, &options, correct, explanation.as_deref(), hint.as_deref())?;
+        repository::update_draft_question(
+            &mut *tx,
+            question_id,
+            &c.text,
+            &c.options,
+            c.correct_index,
+            c.explanation.as_deref(),
+            c.hint.as_deref(),
+            excluded,
+        )
+        .await?;
+        let updated = repository::get_draft_question(&mut *tx, question_id).await?.ok_or(AppError::NotFound("draft question"))?;
+        tx.commit().await?;
+        Ok(updated)
+    }
+
+    /// Apply a review decision. Approval publishes the quiz in the same transaction.
+    pub async fn review(&self, admin_id: Uuid, draft_id: Uuid, cmd: ReviewCmd) -> AppResult<DraftDetail> {
+        let notes = validation::optional_text("notes", cmd.notes.as_deref(), 2000)?;
+        let target = cmd.action.target();
+        if matches!(cmd.action, ReviewAction::Reject | ReviewAction::NeedsEdit) && notes.is_none() {
+            return Err(AppError::validation("please add a note explaining the decision"));
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let status = repository::lock_draft_status(&mut *tx, draft_id).await?.ok_or(AppError::NotFound("quiz draft"))?;
+        let current = DraftStatus::from_db(&status)?;
+        if !current.can_transition_to(target) {
+            return Err(AppError::Conflict(format!(
+                "a draft that is {} cannot be moved to {}",
+                current.as_str(),
+                target.as_str()
+            )));
+        }
+
+        if target == DraftStatus::Approved {
+            let quiz_id = publish(&mut tx, admin_id, draft_id, cmd.is_free).await?;
+            repository::set_published_quiz(&mut *tx, draft_id, quiz_id).await?;
+        }
+        repository::set_review(&mut *tx, draft_id, target.as_str(), admin_id, notes.as_deref()).await?;
+        repository::insert_event(&mut *tx, draft_id, Some(current.as_str()), target.as_str(), Some(admin_id), notes.as_deref())
+            .await?;
+        tx.commit().await?;
+        self.detail(draft_id).await
+    }
+}
+
+// ---- publication -------------------------------------------------------------------
+
+async fn publish(tx: &mut sqlx::PgConnection, admin_id: Uuid, draft_id: Uuid, is_free: bool) -> AppResult<Uuid> {
+    let draft = repository::get_draft(&mut *tx, draft_id).await?.ok_or(AppError::NotFound("quiz draft"))?;
+    let questions: Vec<_> =
+        repository::list_draft_questions(&mut *tx, draft_id).await?.into_iter().filter(|q| !q.excluded).collect();
+    if questions.is_empty() {
+        return Err(AppError::validation("include at least one question before approving"));
+    }
+
+    let topic_name = topic_name(&draft.strand, draft.sub_strand.as_deref());
+    let topic_id = repository::upsert_topic(&mut *tx, draft.grade_id, draft.subject_id, &topic_name).await?;
+    let fallback_concept = truncate(draft.sub_strand.as_deref().unwrap_or(&draft.strand), 200);
+
+    let mut question_ids = Vec::with_capacity(questions.len());
+    for q in &questions {
+        // Re-validate: the reviewer may have edited the question since ingestion.
+        let c = clean_question(&q.question_text, &q.options.0, q.correct_index, q.explanation.as_deref(), q.hint.as_deref())?;
+        let concept_name = q
+            .concept_name
+            .as_deref()
+            .map(|n| truncate(n.trim(), 200))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| fallback_concept.clone());
+        let outcome = q.learning_outcome_ref.as_deref().map(|o| truncate(o.trim(), 1000)).filter(|o| !o.is_empty());
+        let concept_id = repository::upsert_concept(&mut *tx, topic_id, &concept_name, outcome.as_deref()).await?;
+
+        let record = question_repo::insert_question(
+            &mut *tx,
+            concept_id,
+            &c.text,
+            &q.difficulty,
+            c.explanation.as_deref(),
+            QUESTION_POINTS,
+            None,
+            true,
+            admin_id,
+        )
+        .await?;
+        for (i, text) in c.options.iter().enumerate() {
+            question_repo::insert_option(&mut *tx, record.id, (i + 1) as i32, text, i as i32 == c.correct_index).await?;
+        }
+        question_ids.push(record.id);
+    }
+
+    let quiz_id = quiz_repo::insert_quiz(
+        &mut *tx,
+        &draft.title,
+        draft.description.as_deref(),
+        draft.grade_id,
+        draft.subject_id,
+        Some(topic_id),
+        &draft.difficulty,
+        is_free,
+        None,
+        PASS_PERCENTAGE,
+        admin_id,
+    )
+    .await?;
+    quiz_repo::insert_quiz_questions(&mut *tx, quiz_id, &question_ids).await?;
+    quiz_repo::set_quiz_published(&mut *tx, quiz_id).await?;
+    repository::mark_quiz_ai_generated(&mut *tx, quiz_id).await?;
+    Ok(quiz_id)
+}
+
+// ---- pure helpers (unit tested) ----------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CleanQuestion {
+    pub text: String,
+    pub options: Vec<String>,
+    pub correct_index: i32,
+    pub explanation: Option<String>,
+    pub hint: Option<String>,
+}
+
+pub(crate) fn clean_question(
+    text: &str,
+    options: &[String],
+    correct_index: i32,
+    explanation: Option<&str>,
+    hint: Option<&str>,
+) -> AppResult<CleanQuestion> {
+    let text = validation::required_text("question text", text, 2000)?;
+    if !(MIN_OPTIONS..=MAX_OPTIONS).contains(&options.len()) {
+        return Err(AppError::validation(format!("a question needs between {MIN_OPTIONS} and {MAX_OPTIONS} options")));
+    }
+    let mut cleaned = Vec::with_capacity(options.len());
+    for o in options {
+        cleaned.push(validation::required_text("option text", o, 500)?);
+    }
+    let mut lowered: Vec<String> = cleaned.iter().map(|o| o.to_lowercase()).collect();
+    lowered.sort();
+    lowered.dedup();
+    if lowered.len() != cleaned.len() {
+        return Err(AppError::validation("options must be distinct"));
+    }
+    if correct_index < 0 || correct_index as usize >= cleaned.len() {
+        return Err(AppError::validation("the correct answer must point at one of the options"));
+    }
+    Ok(CleanQuestion {
+        text,
+        options: cleaned,
+        correct_index,
+        explanation: validation::optional_text("explanation", explanation, 2000)?,
+        hint: validation::optional_text("hint", hint, 500)?,
+    })
+}
+
+fn parse_difficulty(value: &str) -> AppResult<String> {
+    match value.trim().to_lowercase().as_str() {
+        d @ ("easy" | "medium" | "hard") => Ok(d.to_string()),
+        _ => Err(AppError::validation("difficulty must be easy, medium or hard")),
+    }
+}
+
+/// `Some("")` clears the value, `Some(x)` replaces it, `None` keeps it.
+fn merge_optional(patch: Option<String>, current: Option<String>) -> Option<String> {
+    match patch {
+        None => current,
+        Some(v) if v.trim().is_empty() => None,
+        Some(v) => Some(v),
+    }
+}
+
+pub(crate) fn topic_name(strand: &str, sub_strand: Option<&str>) -> String {
+    match sub_strand.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sub) => truncate(&format!("{} — {}", strand.trim(), sub), 200),
+        None => truncate(strand.trim(), 200),
+    }
+}
+
+fn truncate(value: &str, max: usize) -> String {
+    value.chars().take(max).collect()
+}
+
+pub(crate) fn content_hash<'a>(
+    grade: &str,
+    subject: &str,
+    title: &str,
+    questions: impl Iterator<Item = &'a str>,
+) -> String {
+    let normalise = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let mut h = Sha256::new();
+    h.update(format!("{grade}|{subject}|{}", normalise(title)));
+    for q in questions {
+        h.update(b"\n");
+        h.update(normalise(q));
+    }
+    hex::encode(h.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn accepts_a_valid_question() {
+        let c = clean_question("  What is 1/2 + 1/2? ", &opts(&["1", "2", "1/4", "0"]), 0, Some(" Because. "), None).unwrap();
+        assert_eq!(c.text, "What is 1/2 + 1/2?");
+        assert_eq!(c.explanation.as_deref(), Some("Because."));
+    }
+
+    #[test]
+    fn rejects_bad_questions() {
+        assert!(clean_question("", &opts(&["a", "b"]), 0, None, None).is_err(), "empty text");
+        assert!(clean_question("q", &opts(&["a"]), 0, None, None).is_err(), "too few options");
+        assert!(clean_question("q", &opts(&["a", "A"]), 0, None, None).is_err(), "duplicate options");
+        assert!(clean_question("q", &opts(&["a", "b"]), 2, None, None).is_err(), "index out of range");
+        assert!(clean_question("q", &opts(&["a", "b"]), -1, None, None).is_err(), "negative index");
+        assert!(clean_question("q", &opts(&["a", " "]), 0, None, None).is_err(), "blank option");
+    }
+
+    #[test]
+    fn content_hash_ignores_case_and_spacing() {
+        let a = content_hash("G4", "MATH", "Fraction  Fun", ["What is 1/2?", "Two"].into_iter());
+        let b = content_hash("G4", "MATH", "fraction fun", ["what is 1/2?", "two"].into_iter());
+        let c = content_hash("G4", "MATH", "fraction fun", ["what is 1/3?", "two"].into_iter());
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+    }
+
+    #[test]
+    fn topic_name_follows_the_curriculum_convention() {
+        assert_eq!(topic_name("Numbers", Some("Fractions")), "Numbers — Fractions");
+        assert_eq!(topic_name("Numbers", None), "Numbers");
+        assert_eq!(topic_name("Numbers", Some("  ")), "Numbers");
+    }
+
+    #[test]
+    fn merge_optional_semantics() {
+        assert_eq!(merge_optional(None, Some("x".into())), Some("x".into()));
+        assert_eq!(merge_optional(Some("".into()), Some("x".into())), None);
+        assert_eq!(merge_optional(Some("y".into()), Some("x".into())), Some("y".into()));
+    }
+}

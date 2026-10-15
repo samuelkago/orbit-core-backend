@@ -9,12 +9,15 @@
 
 pub mod admin;
 pub mod auth;
+pub mod coaching;
 pub mod config;
 pub mod curriculum;
 pub mod dashboard;
 pub mod db;
+pub mod draft;
 pub mod email;
 pub mod error;
+pub mod forge;
 pub mod gamification;
 pub mod graphql;
 pub mod http;

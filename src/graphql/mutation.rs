@@ -5,6 +5,7 @@ use async_graphql::{Context, MergedObject, Object, ID};
 use super::{inputs::*, parse_id, services, types::*};
 use crate::{
     auth::{require_admin, require_auth},
+    draft::model::{ReviewAction, ReviewCmd},
     error::ApiError,
     quiz::model::AnswerCmd,
 };
@@ -171,6 +172,14 @@ pub struct QuizMutation;
 
 #[Object]
 impl QuizMutation {
+    /// Get personalised feedback for a submitted attempt. Returns instantly with rule-based
+    /// coaching; when the AI service is configured the text is upgraded in the background
+    /// (poll `quizCoaching` while `aiStatus` is PENDING). Safe to call repeatedly.
+    async fn request_quiz_coaching(&self, ctx: &Context<'_>, attempt_id: ID) -> Result<QuizCoaching, ApiError> {
+        let user = require_auth(ctx)?;
+        Ok(services(ctx).coaching.request(user.id, parse_id(&attempt_id)?).await?.into())
+    }
+
     /// Start a quiz, or resume the in-progress attempt for it.
     async fn start_quiz(&self, ctx: &Context<'_>, quiz_id: ID) -> Result<QuizAttempt, ApiError> {
         let user = require_auth(ctx)?;
@@ -219,6 +228,45 @@ pub struct AdminMutation;
 
 #[Object]
 impl AdminMutation {
+    /// [admin] Queue a job for the AI service. `generate` params: `{query, count?, difficulty?, grade_code?, subject_code?}`;
+    /// `ingest` params: `{prefix?, force?}`. The worker picks it up within seconds.
+    async fn admin_enqueue_forge_job(
+        &self,
+        ctx: &Context<'_>,
+        kind: ForgeJobKind,
+        params: async_graphql::types::Json<serde_json::Value>,
+    ) -> Result<ForgeJob, ApiError> {
+        let admin = require_admin(ctx)?;
+        let kind = match kind {
+            ForgeJobKind::Generate => crate::forge::model::JobKind::Generate,
+            ForgeJobKind::Ingest => crate::forge::model::JobKind::Ingest,
+        };
+        Ok(services(ctx).forge.enqueue(admin.id, kind, params.0).await?.into())
+    }
+
+    /// [admin] Cancel a queued job at once, or ask a running job to stop.
+    async fn admin_cancel_forge_job(&self, ctx: &Context<'_>, id: ID) -> Result<ForgeJob, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).forge.cancel(parse_id(&id)?).await?.into())
+    }
+
+    /// [admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
+    async fn admin_set_student_grade(
+        &self,
+        ctx: &Context<'_>,
+        student_id: ID,
+        grade_id: ID,
+        subject_ids: Option<Vec<ID>>,
+    ) -> Result<AdminStudent, ApiError> {
+        let admin = require_admin(ctx)?;
+        let subjects = subject_ids.map(|ids| ids.iter().map(parse_id).collect::<Result<Vec<_>, _>>()).transpose()?;
+        let student = services(ctx)
+            .admin
+            .set_student_grade(admin.id, parse_id(&student_id)?, parse_id(&grade_id)?, subjects)
+            .await?;
+        Ok(student.into())
+    }
+
     /// [admin] Create a short-lived, single-file S3 upload URL for resource documents.
     async fn create_resource_upload(
         &self,
@@ -324,5 +372,30 @@ impl AdminMutation {
     async fn publish_quiz(&self, ctx: &Context<'_>, id: ID) -> Result<Quiz, ApiError> {
         require_admin(ctx)?;
         Ok(services(ctx).quizzes.publish(parse_id(&id)?).await?.into())
+    }
+    /// [admin] Edit, exclude or restore a question of an open draft.
+    async fn update_quiz_draft_question(
+        &self,
+        ctx: &Context<'_>,
+        question_id: ID,
+        input: QuizDraftQuestionPatchInput,
+    ) -> Result<QuizDraftQuestion, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).drafts.update_question(parse_id(&question_id)?, input.into()).await?.into())
+    }
+
+    /// [admin] Approve (publishes the quiz), reject, request edits, or resubmit a draft.
+    /// Rejecting or requesting edits requires a note.
+    async fn review_quiz_draft(
+        &self,
+        ctx: &Context<'_>,
+        draft_id: ID,
+        action: ReviewAction,
+        notes: Option<String>,
+        is_free: Option<bool>,
+    ) -> Result<QuizDraftDetail, ApiError> {
+        let admin = require_admin(ctx)?;
+        let cmd = ReviewCmd { action, notes, is_free: is_free.unwrap_or(true) };
+        Ok(services(ctx).drafts.review(admin.id, parse_id(&draft_id)?, cmd).await?.into())
     }
 }

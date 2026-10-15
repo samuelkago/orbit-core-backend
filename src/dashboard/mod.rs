@@ -75,11 +75,12 @@ pub fn streak_view(state: StreakState, today: NaiveDate) -> StreakView {
 pub struct DashboardService {
     pool: PgPool,
     free_quizzes_per_day: i32,
+    unlock: crate::quiz::model::UnlockPolicy,
 }
 
 impl DashboardService {
-    pub fn new(pool: PgPool, free_quizzes_per_day: i32) -> Self {
-        Self { pool, free_quizzes_per_day }
+    pub fn new(pool: PgPool, free_quizzes_per_day: i32, unlock: crate::quiz::model::UnlockPolicy) -> Self {
+        Self { pool, free_quizzes_per_day, unlock }
     }
 
     pub async fn dashboard(&self, user_id: Uuid) -> AppResult<Dashboard> {
@@ -144,11 +145,11 @@ impl DashboardService {
                 }
             }
         }
-        let quiz = match quiz_repo::next_unattempted_quiz(&self.pool, user_id, profile.grade_id, &profile.subject_ids)
+        let quiz = match quiz_repo::next_unattempted_quiz(&self.pool, user_id, self.unlock, profile.grade_id, &profile.subject_ids)
             .await?
         {
             Some(q) => Some(q),
-            None => quiz_repo::first_published_quiz(&self.pool, profile.grade_id, &profile.subject_ids).await?,
+            None => quiz_repo::first_published_quiz(&self.pool, user_id, self.unlock, profile.grade_id, &profile.subject_ids).await?,
         };
         Ok(quiz.map(|quiz| ContinueLearning { quiz, attempt: None }))
     }

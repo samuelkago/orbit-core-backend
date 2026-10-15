@@ -5,6 +5,7 @@ use async_graphql::{InputObject, ID};
 use super::{parse_id, parse_ids};
 use crate::{
     curriculum::model::{CreateConceptCmd, CreateGradeCmd, CreateSubjectCmd, CreateTopicCmd},
+    draft::model::QuestionPatch,
     error::AppResult,
     question::model::{CreateQuestionCmd, Difficulty, OptionCmd},
     quiz::model::CreateQuizCmd,
@@ -269,5 +270,31 @@ impl CreateQuizInput {
             question_ids: parse_ids(&self.question_ids)?,
             publish: self.publish,
         })
+    }
+}
+
+#[derive(InputObject)]
+pub struct QuizDraftQuestionPatchInput {
+    pub question_text: Option<String>,
+    pub options: Option<Vec<String>>,
+    pub correct_index: Option<i32>,
+    /// Empty string clears the explanation.
+    pub explanation: Option<String>,
+    /// Empty string clears the hint.
+    pub hint: Option<String>,
+    /// Remove the question from (or restore it to) the quiz that will be published.
+    pub excluded: Option<bool>,
+}
+
+impl From<QuizDraftQuestionPatchInput> for QuestionPatch {
+    fn from(i: QuizDraftQuestionPatchInput) -> Self {
+        Self {
+            question_text: i.question_text,
+            options: i.options,
+            correct_index: i.correct_index,
+            explanation: i.explanation,
+            hint: i.hint,
+            excluded: i.excluded,
+        }
     }
 }

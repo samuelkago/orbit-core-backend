@@ -3,8 +3,8 @@
 use sqlx::PgPool;
 
 use crate::{
-    admin::service::AdminService, auth::JwtService, config::Config, curriculum::service::CurriculumService,
-    dashboard::DashboardService, email::EmailService, payment::service::PaymentService,
+    admin::service::AdminService, auth::JwtService, coaching::service::CoachingService, config::Config, curriculum::service::CurriculumService,
+    dashboard::DashboardService, draft::service::DraftService, email::EmailService, forge::service::ForgeService, payment::service::PaymentService,
     question::service::QuestionService, quiz::service::QuizService, resource::service::ResourceService,
     storage::ObjectStorage, user::service::UserService,
 };
@@ -16,7 +16,10 @@ pub struct Services {
     pub curriculum: CurriculumService,
     pub questions: QuestionService,
     pub quizzes: QuizService,
+    pub coaching: CoachingService,
     pub dashboard: DashboardService,
+    pub drafts: DraftService,
+    pub forge: ForgeService,
     pub payments: PaymentService,
     pub resources: ResourceService,
     pub email: EmailService,
@@ -35,13 +38,20 @@ impl Services {
         );
         let email =
             EmailService::new(cfg.ferry_api_base_url.clone(), cfg.ferry_api_key.clone(), cfg.ferry_from_email.clone());
+        let unlock = crate::quiz::model::UnlockPolicy::new(cfg.quiz_unlock_initial, cfg.quiz_unlock_per_completion);
+        let quizzes = QuizService::new(pool.clone(), cfg.free_quizzes_per_day, unlock);
+        let coaching =
+            CoachingService::new(pool.clone(), quizzes.clone(), cfg.forge_coach_url.clone(), cfg.forge_service_key.clone());
         Self {
             admin: AdminService::new(pool.clone()),
             users: UserService::new(pool.clone(), jwt, cfg.google_client_id.clone(), email.clone()),
             curriculum: CurriculumService::new(pool.clone()),
             questions: QuestionService::new(pool.clone()),
-            quizzes: QuizService::new(pool.clone(), cfg.free_quizzes_per_day),
-            dashboard: DashboardService::new(pool.clone(), cfg.free_quizzes_per_day),
+            quizzes,
+            coaching,
+            dashboard: DashboardService::new(pool.clone(), cfg.free_quizzes_per_day, unlock),
+            drafts: DraftService::new(pool.clone()),
+            forge: ForgeService::new(pool.clone()),
             payments: PaymentService::new(
                 pool.clone(),
                 cfg.paystack_secret_key.clone(),
