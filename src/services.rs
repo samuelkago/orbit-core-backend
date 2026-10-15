@@ -51,7 +51,7 @@ impl Services {
             coaching,
             dashboard: DashboardService::new(pool.clone(), cfg.free_quizzes_per_day, unlock),
             drafts: DraftService::new(pool.clone()),
-            forge: ForgeService::new(pool.clone()),
+            forge: ForgeService::new(pool.clone(), storage.clone()),
             payments: PaymentService::new(
                 pool.clone(),
                 cfg.paystack_secret_key.clone(),

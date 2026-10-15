@@ -26,6 +26,30 @@ pub struct JobRecord {
     pub finished_at: Option<DateTime<Utc>>,
 }
 
+/// Admin-uploaded Markdown note used only by the AI service (never sold on the web).
+#[derive(Debug, Clone, FromRow)]
+pub struct DocumentRecord {
+    pub id: Uuid,
+    pub title: String,
+    pub grade_id: Uuid,
+    pub subject_id: Uuid,
+    pub grade_code: String,
+    pub subject_code: String,
+    pub object_key: String,
+    pub file_name: String,
+    pub size_bytes: i64,
+    pub uploaded_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DocumentUpload {
+    pub upload_url: String,
+    pub object_key: String,
+    pub content_type: String,
+    pub expires_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct WorkerRecord {
     pub worker_id: String,

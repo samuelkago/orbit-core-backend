@@ -22,7 +22,10 @@ fn app(pool: PgPool) -> axum::Router {
         jwt: jwt(),
         payments,
         drafts: learnquest::draft::service::DraftService::new(pool.clone()),
-        forge: learnquest::forge::service::ForgeService::new(pool.clone()),
+        forge: learnquest::forge::service::ForgeService::new(
+            pool.clone(),
+            learnquest::storage::ObjectStorage::new(None, "us-east-1".into(), None, None, None, true, 300),
+        ),
         forge_service_key: cfg.forge_service_key.clone(),
         enable_playground: false,
         web_app_url: cfg.web_app_url.clone(),

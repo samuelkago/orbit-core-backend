@@ -4,19 +4,26 @@ use sqlx::{types::Json, PgPool};
 use uuid::Uuid;
 
 use super::model::*;
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    storage::ObjectStorage,
+};
 
 const COLS: &str = "id, kind, params, status, cancel_requested, progress_done, progress_total, message, result, error,
     requested_by, worker_id, created_at, started_at, finished_at";
+const DOC_COLS: &str = "id, title, grade_id, subject_id, grade_code, subject_code, object_key, file_name, size_bytes,
+    uploaded_by, created_at";
 /// A running job whose worker has been silent this long is failed so the queue never wedges.
 const STALE_RUNNING_SECS: i64 = 600;
 const MAX_QUEUED: i64 = 20;
 const MAX_COUNT: i64 = 20;
 const MAX_TEXT: usize = 2000;
+const MAX_MD_BYTES: i64 = 5 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ForgeService {
     pool: PgPool,
+    storage: ObjectStorage,
 }
 
 #[derive(Debug, Clone)]
@@ -27,8 +34,146 @@ pub struct ForgeStatus {
 }
 
 impl ForgeService {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, storage: ObjectStorage) -> Self {
+        Self { pool, storage }
+    }
+
+    // ---- helper Markdown notes (admin only; never sold on the web) -------------------
+
+    /// Short-lived PUT URL. Object key is always under `forge/{grade}/{subject}/…`.
+    pub async fn create_document_upload(
+        &self,
+        grade_id: Uuid,
+        subject_id: Uuid,
+        file_name: &str,
+        content_type: &str,
+        size_bytes: i64,
+    ) -> AppResult<DocumentUpload> {
+        if size_bytes <= 0 || size_bytes > MAX_MD_BYTES {
+            return Err(AppError::validation("Markdown file must be between 1 byte and 5 MB"));
+        }
+        let ct = content_type.trim().to_ascii_lowercase();
+        if ct != "text/markdown" && ct != "text/plain" && ct != "application/octet-stream" {
+            return Err(AppError::validation("helper notes must be Markdown (text/markdown)"));
+        }
+        let safe = safe_file_name(file_name)?;
+        if !safe.to_ascii_lowercase().ends_with(".md") {
+            return Err(AppError::validation("file name must end with .md"));
+        }
+        let (grade_code, subject_code) = self.lookup_codes(grade_id, subject_id).await?;
+        let object_key = format!("forge/{grade_code}/{subject_code}/{}/{safe}", Uuid::new_v4());
+        let (upload_url, expires_at) = self.storage.presign_put(&object_key, "text/markdown")?;
+        Ok(DocumentUpload {
+            upload_url,
+            object_key,
+            content_type: "text/markdown".into(),
+            expires_at,
+        })
+    }
+
+    pub async fn register_document(
+        &self,
+        admin_id: Uuid,
+        title: &str,
+        grade_id: Uuid,
+        subject_id: Uuid,
+        object_key: &str,
+        file_name: &str,
+        size_bytes: i64,
+    ) -> AppResult<DocumentRecord> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 200 {
+            return Err(AppError::validation("title must be 1-200 characters"));
+        }
+        if size_bytes <= 0 || size_bytes > MAX_MD_BYTES {
+            return Err(AppError::validation("Markdown file must be between 1 byte and 5 MB"));
+        }
+        let safe = safe_file_name(file_name)?;
+        if !safe.to_ascii_lowercase().ends_with(".md") {
+            return Err(AppError::validation("file name must end with .md"));
+        }
+        let (grade_code, subject_code) = self.lookup_codes(grade_id, subject_id).await?;
+        let expected = format!("forge/{grade_code}/{subject_code}/");
+        if !object_key.starts_with(&expected) || object_key.contains("..") {
+            return Err(AppError::validation("object key must match the grade and subject upload"));
+        }
+        sqlx::query_as::<_, DocumentRecord>(&format!(
+            "INSERT INTO forge_documents
+                (title, grade_id, subject_id, grade_code, subject_code, object_key, file_name, size_bytes, uploaded_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING {DOC_COLS}"
+        ))
+        .bind(title)
+        .bind(grade_id)
+        .bind(subject_id)
+        .bind(&grade_code)
+        .bind(&subject_code)
+        .bind(object_key)
+        .bind(&safe)
+        .bind(size_bytes)
+        .bind(admin_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match &e {
+            sqlx::Error::Database(db) if db.constraint().is_some_and(|c| c.contains("object_key")) => {
+                AppError::Conflict("that file was already registered".into())
+            }
+            _ => e.into(),
+        })
+    }
+
+    pub async fn list_documents(&self, limit: i64, offset: i64) -> AppResult<(Vec<DocumentRecord>, i64)> {
+        let items = sqlx::query_as::<_, DocumentRecord>(&format!(
+            "SELECT {DOC_COLS} FROM forge_documents WHERE deleted_at IS NULL
+             ORDER BY created_at DESC, id LIMIT $1 OFFSET $2"
+        ))
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM forge_documents WHERE deleted_at IS NULL").fetch_one(&self.pool).await?;
+        Ok((items, total))
+    }
+
+    pub async fn delete_document(&self, id: Uuid) -> AppResult<DocumentRecord> {
+        let row = sqlx::query_as::<_, DocumentRecord>(&format!(
+            "UPDATE forge_documents SET deleted_at = NOW()
+             WHERE id = $1 AND deleted_at IS NULL
+             RETURNING {DOC_COLS}"
+        ))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(AppError::NotFound("forge document"))?;
+        // Best-effort S3 delete so the next ingest no longer sees the file.
+        if let Err(e) = self.storage.delete_object(&row.object_key).await {
+            tracing::warn!(error = %e, key = %row.object_key, "forge document soft-deleted but S3 delete failed");
+        }
+        Ok(row)
+    }
+
+    async fn lookup_codes(&self, grade_id: Uuid, subject_id: Uuid) -> AppResult<(String, String)> {
+        let grade: Option<(String,)> = sqlx::query_as("SELECT code FROM grades WHERE id = $1")
+            .bind(grade_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some((grade_code,)) = grade else {
+            return Err(AppError::NotFound("grade"));
+        };
+        let subject: Option<(String,)> = sqlx::query_as(
+            "SELECT s.code FROM subjects s
+             JOIN grade_subjects gs ON gs.subject_id = s.id
+             WHERE s.id = $1 AND gs.grade_id = $2 AND gs.is_active = TRUE",
+        )
+        .bind(subject_id)
+        .bind(grade_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((subject_code,)) = subject else {
+            return Err(AppError::validation("that subject is not offered in the chosen grade"));
+        };
+        Ok((grade_code, subject_code))
     }
 
     // ---- admin side -----------------------------------------------------------------
@@ -274,6 +419,26 @@ pub fn validate_ingest(params: &Value) -> AppResult<Value> {
         Some(_) => return Err(AppError::validation("force must be true or false")),
     };
     Ok(json!({ "prefix": text(params, "prefix", 200)?, "force": force }))
+}
+
+fn safe_file_name(file_name: &str) -> AppResult<String> {
+    let safe = file_name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches(['.', '-'])
+        .to_string();
+    if safe.is_empty() || safe.len() > 160 {
+        return Err(AppError::validation("file name is invalid or too long"));
+    }
+    Ok(safe)
 }
 
 fn clean_worker(id: &str) -> AppResult<String> {

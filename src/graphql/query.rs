@@ -541,6 +541,24 @@ impl AdminQuery {
         })
     }
 
+    /// [admin] Helper Markdown notes for the AI service. These never appear in the learner shop.
+    async fn admin_forge_documents(
+        &self,
+        ctx: &Context<'_>,
+        limit: Option<i32>,
+        offset: Option<i32>,
+    ) -> Result<ForgeDocumentPage, ApiError> {
+        require_admin(ctx)?;
+        let (limit, offset) = validation::page(limit, offset, 20, 100);
+        let (items, total_count) = services(ctx).forge.list_documents(limit, offset).await?;
+        Ok(ForgeDocumentPage {
+            items: items.into_iter().map(Into::into).collect(),
+            total_count,
+            limit: limit as i32,
+            offset: offset as i32,
+        })
+    }
+
     /// [admin] One draft with its questions (including the answer key), checks, sources and audit trail.
     async fn admin_quiz_draft(&self, ctx: &Context<'_>, id: ID) -> Result<QuizDraftDetail, ApiError> {
         require_admin(ctx)?;

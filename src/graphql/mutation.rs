@@ -250,6 +250,57 @@ impl AdminMutation {
         Ok(services(ctx).forge.cancel(parse_id(&id)?).await?.into())
     }
 
+    /// [admin] Short-lived S3 PUT URL for a helper Markdown note. Not a shop resource.
+    async fn create_forge_document_upload(
+        &self,
+        ctx: &Context<'_>,
+        grade_id: ID,
+        subject_id: ID,
+        file_name: String,
+        content_type: String,
+        size_bytes: i64,
+    ) -> Result<ForgeDocumentUpload, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx)
+            .forge
+            .create_document_upload(parse_id(&grade_id)?, parse_id(&subject_id)?, &file_name, &content_type, size_bytes)
+            .await?
+            .into())
+    }
+
+    /// [admin] Register a Markdown note after the client finished the PUT. Never appears on the web shop.
+    async fn create_forge_document(
+        &self,
+        ctx: &Context<'_>,
+        title: String,
+        grade_id: ID,
+        subject_id: ID,
+        object_key: String,
+        file_name: String,
+        size_bytes: i64,
+    ) -> Result<ForgeDocument, ApiError> {
+        let admin = require_admin(ctx)?;
+        Ok(services(ctx)
+            .forge
+            .register_document(
+                admin.id,
+                &title,
+                parse_id(&grade_id)?,
+                parse_id(&subject_id)?,
+                &object_key,
+                &file_name,
+                size_bytes,
+            )
+            .await?
+            .into())
+    }
+
+    /// [admin] Soft-delete a helper note and remove its object from the bucket when possible.
+    async fn delete_forge_document(&self, ctx: &Context<'_>, id: ID) -> Result<ForgeDocument, ApiError> {
+        require_admin(ctx)?;
+        Ok(services(ctx).forge.delete_document(parse_id(&id)?).await?.into())
+    }
+
     /// [admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
     async fn admin_set_student_grade(
         &self,

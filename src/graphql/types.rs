@@ -1476,6 +1476,65 @@ impl From<crate::coaching::CoachingRecord> for QuizCoaching {
 
 // ---- AI service (forge) ------------------------------------------------------------------
 
+/// Presigned upload for an AI helper Markdown note (never sold on the web).
+#[derive(SimpleObject)]
+pub struct ForgeDocumentUpload {
+    pub upload_url: String,
+    pub object_key: String,
+    pub content_type: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+impl From<crate::forge::model::DocumentUpload> for ForgeDocumentUpload {
+    fn from(u: crate::forge::model::DocumentUpload) -> Self {
+        Self {
+            upload_url: u.upload_url,
+            object_key: u.object_key,
+            content_type: u.content_type,
+            expires_at: u.expires_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ForgeDocument {
+    pub id: ID,
+    pub title: String,
+    pub grade_id: ID,
+    pub subject_id: ID,
+    pub grade_code: String,
+    pub subject_code: String,
+    pub object_key: String,
+    pub file_name: String,
+    pub size_bytes: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<crate::forge::model::DocumentRecord> for ForgeDocument {
+    fn from(d: crate::forge::model::DocumentRecord) -> Self {
+        Self {
+            id: ID(d.id.to_string()),
+            title: d.title,
+            grade_id: ID(d.grade_id.to_string()),
+            subject_id: ID(d.subject_id.to_string()),
+            grade_code: d.grade_code,
+            subject_code: d.subject_code,
+            object_key: d.object_key,
+            file_name: d.file_name,
+            size_bytes: d.size_bytes,
+            created_at: d.created_at,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ForgeDocumentPage {
+    pub items: Vec<ForgeDocument>,
+    pub total_count: i64,
+    pub limit: i32,
+    pub offset: i32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Enum)]
 pub enum ForgeJobKind {
     /// Write a quiz draft from the indexed documents.

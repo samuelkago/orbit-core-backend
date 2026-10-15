@@ -350,6 +350,36 @@ enum DraftStatus {
 	NEEDS_EDIT
 }
 
+type ForgeDocument {
+	id: ID!
+	title: String!
+	gradeId: ID!
+	subjectId: ID!
+	gradeCode: String!
+	subjectCode: String!
+	objectKey: String!
+	fileName: String!
+	sizeBytes: Int!
+	createdAt: DateTime!
+}
+
+type ForgeDocumentPage {
+	items: [ForgeDocument!]!
+	totalCount: Int!
+	limit: Int!
+	offset: Int!
+}
+
+"""
+Presigned upload for an AI helper Markdown note (never sold on the web).
+"""
+type ForgeDocumentUpload {
+	uploadUrl: String!
+	objectKey: String!
+	contentType: String!
+	expiresAt: DateTime!
+}
+
 type ForgeJob {
 	id: ID!
 	"""
@@ -617,6 +647,18 @@ type MutationRoot {
 	"""
 	adminCancelForgeJob(id: ID!): ForgeJob!
 	"""
+	[admin] Short-lived S3 PUT URL for a helper Markdown note. Not a shop resource.
+	"""
+	createForgeDocumentUpload(gradeId: ID!, subjectId: ID!, fileName: String!, contentType: String!, sizeBytes: Int!): ForgeDocumentUpload!
+	"""
+	[admin] Register a Markdown note after the client finished the PUT. Never appears on the web shop.
+	"""
+	createForgeDocument(title: String!, gradeId: ID!, subjectId: ID!, objectKey: String!, fileName: String!, sizeBytes: Int!): ForgeDocument!
+	"""
+	[admin] Soft-delete a helper note and remove its object from the bucket when possible.
+	"""
+	deleteForgeDocument(id: ID!): ForgeDocument!
+	"""
 	[admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
 	"""
 	adminSetStudentGrade(studentId: ID!, gradeId: ID!, subjectIds: [ID!]): AdminStudent!
@@ -838,6 +880,10 @@ type QueryRoot {
 	[admin] AI service jobs, newest first. `status`: queued, running, succeeded, failed or cancelled.
 	"""
 	adminForgeJobs(status: String, limit: Int, offset: Int): ForgeJobPage!
+	"""
+	[admin] Helper Markdown notes for the AI service. These never appear in the learner shop.
+	"""
+	adminForgeDocuments(limit: Int, offset: Int): ForgeDocumentPage!
 	"""
 	[admin] One draft with its questions (including the answer key), checks, sources and audit trail.
 	"""

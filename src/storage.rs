@@ -37,6 +37,22 @@ impl ObjectStorage {
         self.presign("PUT", object_key, Some(content_type))
     }
 
+    /// Delete an object. Missing keys are treated as success (idempotent).
+    pub async fn delete_object(&self, object_key: &str) -> AppResult<()> {
+        let (url, _) = self.presign("DELETE", object_key, None)?;
+        let response = reqwest::Client::new()
+            .delete(&url)
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("S3 delete failed: {e}")))?;
+        let status = response.status();
+        if status.is_success() || status.as_u16() == 404 {
+            return Ok(());
+        }
+        let body = response.text().await.unwrap_or_default();
+        Err(AppError::Internal(format!("S3 delete returned {status}: {body}")))
+    }
+
     fn presign(
         &self,
         method: &str,
