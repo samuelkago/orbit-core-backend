@@ -20,7 +20,8 @@ const DRAFT_SELECT: &str = "SELECT d.id, d.batch_id, d.grade_id, g.name AS grade
     JOIN subjects s ON s.id = d.subject_id";
 
 const QUESTION_COLS: &str = "id, draft_id, position, question_text, options, correct_index, explanation, hint,
-    difficulty, bloom_level, learning_outcome_ref, concept_name, source_refs, checks, excluded";
+    difficulty, bloom_level, learning_outcome_ref, concept_name, source_refs, checks, excluded,
+    review_rating, review_comment, feedback_at";
 
 pub async fn grade_id_by_code<'e>(ex: impl PgExecutor<'e>, code: &str) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar("SELECT id FROM grades WHERE code = $1").bind(code).fetch_optional(ex).await?)
@@ -195,10 +196,15 @@ pub async fn update_draft_question<'e>(
     explanation: Option<&str>,
     hint: Option<&str>,
     excluded: bool,
+    review_rating: Option<&str>,
+    review_comment: Option<&str>,
+    touch_feedback: bool,
 ) -> AppResult<()> {
     sqlx::query(
         "UPDATE quiz_draft_questions
-         SET question_text = $2, options = $3, correct_index = $4, explanation = $5, hint = $6, excluded = $7
+         SET question_text = $2, options = $3, correct_index = $4, explanation = $5, hint = $6, excluded = $7,
+             review_rating = $8, review_comment = $9,
+             feedback_at = CASE WHEN $10 THEN NOW() ELSE feedback_at END
          WHERE id = $1",
     )
     .bind(id)
@@ -208,9 +214,40 @@ pub async fn update_draft_question<'e>(
     .bind(explanation)
     .bind(hint)
     .bind(excluded)
+    .bind(review_rating)
+    .bind(review_comment)
+    .bind(touch_feedback)
     .execute(ex)
     .await?;
     Ok(())
+}
+
+/// Recent admin corrections for the AI service (prompt memory). Prefer down-votes and comments.
+pub async fn list_feedback_lessons<'e>(
+    ex: impl PgExecutor<'e>,
+    grade_code: Option<&str>,
+    subject_code: Option<&str>,
+    limit: i64,
+) -> AppResult<Vec<FeedbackLesson>> {
+    Ok(sqlx::query_as::<_, FeedbackLesson>(
+        "SELECT q.review_rating AS rating, q.review_comment AS comment, q.question_text, q.concept_name,
+                g.code AS grade_code, s.code AS subject_code
+         FROM quiz_draft_questions q
+         JOIN quiz_drafts d ON d.id = q.draft_id
+         JOIN grades g ON g.id = d.grade_id
+         JOIN subjects s ON s.id = d.subject_id
+         WHERE ((q.review_comment IS NOT NULL AND length(trim(q.review_comment)) > 0)
+            OR q.review_rating = 'down')
+           AND ($1::text IS NULL OR g.code = $1)
+           AND ($2::text IS NULL OR s.code = $2)
+         ORDER BY q.feedback_at DESC NULLS LAST, q.id DESC
+         LIMIT $3",
+    )
+    .bind(grade_code)
+    .bind(subject_code)
+    .bind(limit)
+    .fetch_all(ex)
+    .await?)
 }
 
 pub async fn list_events<'e>(ex: impl PgExecutor<'e>, draft_id: Uuid) -> AppResult<Vec<DraftEventRecord>> {

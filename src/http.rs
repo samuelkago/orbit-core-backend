@@ -60,6 +60,7 @@ pub fn router(state: AppState, cfg: &Config) -> Router {
         .route("/internal/forge/jobs/claim", post(forge_claim))
         .route("/internal/forge/jobs/{id}/progress", post(forge_progress))
         .route("/internal/forge/jobs/{id}/finish", post(forge_finish))
+        .route("/internal/forge/lessons", get(forge_lessons))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
@@ -246,6 +247,42 @@ async fn forge_finish(
     }
     match state.forge.finish(id, body).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => forge_error(error),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct LessonsQuery {
+    grade_code: Option<String>,
+    subject_code: Option<String>,
+    limit: Option<i64>,
+}
+
+/// Recent admin corrections the worker injects into the next quiz prompt.
+async fn forge_lessons(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<LessonsQuery>,
+) -> axum::response::Response {
+    if let Some(denied) = service_auth(&state, &headers) {
+        return denied;
+    }
+    match state
+        .drafts
+        .feedback_lessons(q.grade_code.as_deref(), q.subject_code.as_deref(), q.limit.unwrap_or(20))
+        .await
+    {
+        Ok(rows) => Json(serde_json::json!({
+            "lessons": rows.into_iter().map(|r| serde_json::json!({
+                "rating": r.rating,
+                "comment": r.comment,
+                "question_text": r.question_text,
+                "concept": r.concept_name,
+                "grade_code": r.grade_code,
+                "subject_code": r.subject_code,
+            })).collect::<Vec<_>>(),
+        }))
+        .into_response(),
         Err(error) => forge_error(error),
     }
 }

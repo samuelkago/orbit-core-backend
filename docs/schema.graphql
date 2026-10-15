@@ -1044,6 +1044,14 @@ type QuizDraftQuestion {
 	sourceRefs: JSON!
 	checks: JSON!
 	excluded: Boolean!
+	"""
+	Admin thumbs: `up`, `down`, or null.
+	"""
+	reviewRating: String
+	"""
+	Correction the AI should remember on later generations.
+	"""
+	reviewComment: String
 }
 
 input QuizDraftQuestionPatchInput {
@@ -1062,6 +1070,14 @@ input QuizDraftQuestionPatchInput {
 	Remove the question from (or restore it to) the quiz that will be published.
 	"""
 	excluded: Boolean
+	"""
+	`up` or `down`. Empty string clears the rating.
+	"""
+	reviewRating: String
+	"""
+	What the AI should learn. Empty string clears the comment.
+	"""
+	reviewComment: String
 }
 
 type QuizPage {

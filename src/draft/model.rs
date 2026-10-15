@@ -115,6 +115,9 @@ pub struct DraftQuestionRecord {
     pub source_refs: Json<serde_json::Value>,
     pub checks: Json<serde_json::Value>,
     pub excluded: bool,
+    pub review_rating: Option<String>,
+    pub review_comment: Option<String>,
+    pub feedback_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -182,6 +185,19 @@ pub struct QuestionPatch {
     pub explanation: Option<String>,
     pub hint: Option<String>,
     pub excluded: Option<bool>,
+    /// `up` or `down` — clears when omitted on a feedback-only save if explicitly set null via empty.
+    pub review_rating: Option<String>,
+    pub review_comment: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct FeedbackLesson {
+    pub rating: Option<String>,
+    pub comment: Option<String>,
+    pub question_text: String,
+    pub concept_name: Option<String>,
+    pub grade_code: String,
+    pub subject_code: String,
 }
 
 #[derive(Debug, Clone)]

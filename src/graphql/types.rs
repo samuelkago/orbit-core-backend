@@ -1328,6 +1328,10 @@ pub struct QuizDraftQuestion {
     pub source_refs: async_graphql::types::Json<serde_json::Value>,
     pub checks: async_graphql::types::Json<serde_json::Value>,
     pub excluded: bool,
+    /// Admin thumbs: `up`, `down`, or null.
+    pub review_rating: Option<String>,
+    /// Correction the AI should remember on later generations.
+    pub review_comment: Option<String>,
 }
 
 impl From<DraftQuestionRecord> for QuizDraftQuestion {
@@ -1347,6 +1351,8 @@ impl From<DraftQuestionRecord> for QuizDraftQuestion {
             source_refs: async_graphql::types::Json(q.source_refs.0),
             checks: async_graphql::types::Json(q.checks.0),
             excluded: q.excluded,
+            review_rating: q.review_rating,
+            review_comment: q.review_comment,
         }
     }
 }

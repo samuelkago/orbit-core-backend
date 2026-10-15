@@ -284,6 +284,10 @@ pub struct QuizDraftQuestionPatchInput {
     pub hint: Option<String>,
     /// Remove the question from (or restore it to) the quiz that will be published.
     pub excluded: Option<bool>,
+    /// `up` or `down`. Empty string clears the rating.
+    pub review_rating: Option<String>,
+    /// What the AI should learn. Empty string clears the comment.
+    pub review_comment: Option<String>,
 }
 
 impl From<QuizDraftQuestionPatchInput> for QuestionPatch {
@@ -295,6 +299,8 @@ impl From<QuizDraftQuestionPatchInput> for QuestionPatch {
             explanation: i.explanation,
             hint: i.hint,
             excluded: i.excluded,
+            review_rating: i.review_rating,
+            review_comment: i.review_comment,
         }
     }
 }

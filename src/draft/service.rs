@@ -163,6 +163,23 @@ impl DraftService {
         let hint = merge_optional(patch.hint, current.hint.clone());
         let excluded = patch.excluded.unwrap_or(current.excluded);
 
+        let touch_feedback = patch.review_rating.is_some() || patch.review_comment.is_some();
+        let review_rating = match patch.review_rating.as_deref() {
+            None => current.review_rating.clone(),
+            Some("") => None,
+            Some(v) => {
+                let v = v.trim().to_ascii_lowercase();
+                if v != "up" && v != "down" {
+                    return Err(AppError::validation("review rating must be up or down"));
+                }
+                Some(v)
+            }
+        };
+        let review_comment = match patch.review_comment.as_deref() {
+            None => current.review_comment.clone(),
+            Some(v) => validation::optional_text("review comment", Some(v), 1000)?,
+        };
+
         let c = clean_question(&text, &options, correct, explanation.as_deref(), hint.as_deref())?;
         repository::update_draft_question(
             &mut *tx,
@@ -173,11 +190,25 @@ impl DraftService {
             c.explanation.as_deref(),
             c.hint.as_deref(),
             excluded,
+            review_rating.as_deref(),
+            review_comment.as_deref(),
+            touch_feedback,
         )
         .await?;
         let updated = repository::get_draft_question(&mut *tx, question_id).await?.ok_or(AppError::NotFound("draft question"))?;
         tx.commit().await?;
         Ok(updated)
+    }
+
+    /// Lessons for the forge worker: recent admin corrections for a grade/subject.
+    pub async fn feedback_lessons(
+        &self,
+        grade_code: Option<&str>,
+        subject_code: Option<&str>,
+        limit: i64,
+    ) -> AppResult<Vec<crate::draft::model::FeedbackLesson>> {
+        let limit = limit.clamp(1, 40);
+        repository::list_feedback_lessons(&self.pool, grade_code, subject_code, limit).await
     }
 
     /// Apply a review decision. Approval publishes the quiz in the same transaction.
