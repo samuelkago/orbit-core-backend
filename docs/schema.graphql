@@ -162,6 +162,20 @@ type AdminStudentSubject {
 }
 
 """
+An account that can sign in to ui-admin (holds the `admin` role).
+"""
+type Administrator {
+	id: ID!
+	email: String!
+	displayName: String
+	firstName: String
+	lastName: String
+	roles: [String!]!
+	lastLoginAt: DateTime
+	createdAt: DateTime!
+}
+
+"""
 Immediate feedback for one answered question.
 """
 type AnswerResult {
@@ -659,6 +673,10 @@ type MutationRoot {
 	"""
 	deleteForgeDocument(id: ID!): ForgeDocument!
 	"""
+	[admin] Create another administrator (or promote an existing learner) so they can sign in to ui-admin.
+	"""
+	adminCreateAdministrator(email: String!, password: String!, firstName: String, lastName: String): User!
+	"""
 	[admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
 	"""
 	adminSetStudentGrade(studentId: ID!, gradeId: ID!, subjectIds: [ID!]): AdminStudent!
@@ -824,6 +842,10 @@ type QueryRoot {
 	resourceDownload(id: ID!): ResourceDownload!
 	myDashboard: Dashboard!
 	myMastery: [Mastery!]!
+	"""
+	[admin] Accounts that can sign in to the administration panel.
+	"""
+	adminAdministrators: [Administrator!]!
 	"""
 	[admin] Learners with engagement and subscription summaries.
 	"""

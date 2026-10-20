@@ -264,6 +264,25 @@ pub struct AdminQuery;
 
 #[Object]
 impl AdminQuery {
+    /// [admin] Accounts that can sign in to the administration panel.
+    async fn admin_administrators(&self, ctx: &Context<'_>) -> Result<Vec<Administrator>, ApiError> {
+        require_admin(ctx)?;
+        let rows = services(ctx).users.list_administrators().await?;
+        Ok(rows
+            .into_iter()
+            .map(|(user, roles)| Administrator {
+                id: ID(user.id.to_string()),
+                email: user.email,
+                display_name: user.display_name,
+                first_name: user.first_name,
+                last_name: user.last_name,
+                roles,
+                last_login_at: user.last_login_at,
+                created_at: user.created_at,
+            })
+            .collect())
+    }
+
     /// [admin] Learners with engagement and subscription summaries.
     async fn admin_students(
         &self,

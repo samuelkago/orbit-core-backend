@@ -489,6 +489,19 @@ pub struct User {
     pub created_at: DateTime<Utc>,
 }
 
+/// An account that can sign in to ui-admin (holds the `admin` role).
+#[derive(SimpleObject)]
+pub struct Administrator {
+    pub id: ID,
+    pub email: String,
+    pub display_name: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub roles: Vec<String>,
+    pub last_login_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
 impl User {
     pub fn new(u: UserRecord, roles: Vec<String>) -> Self {
         Self {

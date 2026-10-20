@@ -301,6 +301,23 @@ impl AdminMutation {
         Ok(services(ctx).forge.delete_document(parse_id(&id)?).await?.into())
     }
 
+    /// [admin] Create another administrator (or promote an existing learner) so they can sign in to ui-admin.
+    async fn admin_create_administrator(
+        &self,
+        ctx: &Context<'_>,
+        email: String,
+        password: String,
+        first_name: Option<String>,
+        last_name: Option<String>,
+    ) -> Result<User, ApiError> {
+        require_admin(ctx)?;
+        let (user, roles) = services(ctx)
+            .users
+            .create_administrator(&email, &password, first_name, last_name)
+            .await?;
+        Ok(User::new(user, roles))
+    }
+
     /// [admin] Change a learner's grade. Omit `subjectIds` to keep the subjects that exist in the new grade.
     async fn admin_set_student_grade(
         &self,

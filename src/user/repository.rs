@@ -138,6 +138,31 @@ pub async fn assign_role<'e>(ex: impl PgExecutor<'e>, user_id: Uuid, role: &str)
     Ok(())
 }
 
+pub async fn set_password_hash<'e>(ex: impl PgExecutor<'e>, user_id: Uuid, password_hash: &str) -> AppResult<()> {
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(password_hash)
+        .execute(ex)
+        .await?;
+    Ok(())
+}
+
+/// Active accounts that hold the administrator role.
+pub async fn list_administrators<'e>(ex: impl PgExecutor<'e>) -> AppResult<Vec<UserRecord>> {
+    Ok(sqlx::query_as::<_, UserRecord>(&format!(
+        "SELECT {COLS} FROM users u
+         WHERE u.status = 'active'
+           AND EXISTS (
+             SELECT 1 FROM user_roles ur
+             JOIN roles r ON r.id = ur.role_id
+             WHERE ur.user_id = u.id AND r.name = 'admin'
+           )
+         ORDER BY u.created_at ASC, u.email ASC"
+    ))
+    .fetch_all(ex)
+    .await?)
+}
+
 pub async fn touch_last_login<'e>(ex: impl PgExecutor<'e>, user_id: Uuid) -> AppResult<()> {
     sqlx::query("UPDATE users SET last_login_at = NOW() WHERE id = $1").bind(user_id).execute(ex).await?;
     Ok(())

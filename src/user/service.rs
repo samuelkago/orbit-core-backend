@@ -377,6 +377,74 @@ impl UserService {
         Ok(())
     }
 
+    /// [admin] Create a new administrator, or promote an existing learner and set their password.
+    /// Returns the account with roles. Already-admin emails are rejected.
+    pub async fn create_administrator(
+        &self,
+        email: &str,
+        password_plain: &str,
+        first_name: Option<String>,
+        last_name: Option<String>,
+    ) -> AppResult<(UserRecord, Vec<String>)> {
+        let email = validation::email(email)?;
+        password::validate_password_policy(password_plain)?;
+        let first_name = validation::optional_text("firstName", first_name.as_deref(), 100)?;
+        let last_name = validation::optional_text("lastName", last_name.as_deref(), 100)?;
+        let hash = password::hash_password(password_plain.to_string()).await?;
+
+        let mut tx = self.pool.begin().await?;
+        let user = match repository::find_by_email(&mut *tx, &email).await? {
+            Some(existing) => {
+                let roles = repository::roles_for_user(&mut *tx, existing.id).await?;
+                if roles.iter().any(|r| r == ROLE_ADMIN) {
+                    return Err(AppError::Conflict("that email is already an administrator".into()));
+                }
+                if existing.status != "active" {
+                    return Err(AppError::validation("that account is not active and cannot be promoted"));
+                }
+                repository::set_password_hash(&mut *tx, existing.id, &hash).await?;
+                repository::assign_role(&mut *tx, existing.id, ROLE_ADMIN).await?;
+                // Refresh the row so password_hash is current; roles are loaded after commit.
+                repository::find_by_id(&mut *tx, existing.id).await?.ok_or(AppError::NotFound("user"))?
+            }
+            None => {
+                let display_name = derive_display_name(&first_name, &last_name, &None, &email);
+                let created = repository::insert_user(
+                    &mut *tx,
+                    &NewUser {
+                        email,
+                        username: None,
+                        password_hash: hash,
+                        first_name,
+                        last_name,
+                        display_name,
+                    },
+                )
+                .await
+                .map_err(|e| match e {
+                    AppError::Conflict(_) => AppError::Conflict("email is already in use".into()),
+                    other => other,
+                })?;
+                repository::assign_role(&mut *tx, created.id, ROLE_LEARNER).await?;
+                repository::assign_role(&mut *tx, created.id, ROLE_ADMIN).await?;
+                created
+            }
+        };
+        tx.commit().await?;
+        let roles = repository::roles_for_user(&self.pool, user.id).await?;
+        Ok((user, roles))
+    }
+
+    pub async fn list_administrators(&self) -> AppResult<Vec<(UserRecord, Vec<String>)>> {
+        let users = repository::list_administrators(&self.pool).await?;
+        let mut out = Vec::with_capacity(users.len());
+        for user in users {
+            let roles = repository::roles_for_user(&self.pool, user.id).await?;
+            out.push((user, roles));
+        }
+        Ok(out)
+    }
+
     async fn dummy_hash(&self) -> AppResult<String> {
         self.dummy_hash.get_or_try_init(|| password::hash_password("dummy-password-for-timing".into())).await.cloned()
     }
